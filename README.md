@@ -13,6 +13,22 @@ offers one thing to do; everything else happens out of sight. Study has no
 buttons at all: the page is the control, and it moves the way people
 already move through short-video feeds.
 
+**The feed.** Sumi opens straight into a reel — no front door, no Review
+button — and the feed never ends. Seven kinds of reel take turns, each in
+its own light: **Meet** (a new kanji writes itself and is spoken),
+**Remember** (a due review), **Quick pick** (tap one of three: a meaning, a
+kanji, a word you heard, which look-alike is which), **Guess** (人 + 木 = ?
+… a beat … 休), **Say it** (a word or a sentence, spoken; the English a beat
+later), **Story** (each text as a mini-series, one line per reel) and rare
+**Moments** (the day's seal, a best run, a text you can now read). The
+day's reviews and new kanji come first, two or three at a time between
+lighter reels; once they're done the seal is pressed and everything after
+it is extra — never graded, so scrolling longer can't disturb the schedule.
+The mix leans toward the kinds you linger on, replay or save and away from
+the ones you flick past, and its kanji lean toward the ones you hold least
+well. Tap the kanji under a reel for its page; Watch on that page plays
+every reel about it; Saved is a second feed at the top, like Following.
+
 **Three places, one bar.** **Today**, **Kanji**, **Read** — always
 visible, always labelled, in a single glass bar that floats in the thumb's
 reach and holds only what the moment needs. At the top of a place it is
@@ -20,10 +36,9 @@ the three places and the menu. Scroll down to read and it steps back to
 two small circles; scroll up and it returns. Open a kanji and the places
 fold into one circle while that kanji's own controls unfold beside it —
 Save, Write, Practice; open a text and they are Listen, Furigana, English.
-Study covers it entirely. Today greets you, says what is waiting in one
-line and shows it as a small deck with one button; Kanji is the library
-(all, or only what you've saved); Read holds the short texts, the most
-readable first.
+On Today it steps back to two small circles once you start scrolling.
+Today is the feed; Kanji is the library (all, or only what you've saved);
+Read holds the short texts, the most readable first.
 
 **The menu.** The three-stroke button at the end of the bar — which is
 also the kanji 三 — opens a sheet at half height with what is worth
@@ -31,24 +46,24 @@ changing mid-session (appearance, furigana, typeface, sound) and pulls up
 into the rest: pace, reminders, your data, how Sumi works. On iOS 26 it is
 Liquid Glass and grows out of its button.
 
-**Study: one full-screen deck, no buttons on the cards**
+**The feed: full-bleed reels, no buttons on them**
 
-The cards are a deck of paper: the one in your hand on top, the next two
-peeking out beneath it. Drag up and the top card lifts away while the deck
-rises to meet your finger; drag down and the previous card drops back on
-top. Lessons use the same deck: each new kanji gets a page, and you're
-asked about it one page later, then again a little later, with other kanji
-in between — so the first recall comes while it's fresh and the gaps grow.
+Each reel fills the screen. Drag up and it lifts away like a sheet, and the
+next one, already waiting beneath it, grows to fill the screen; drag down
+and the previous reel drops back over it. A new kanji gets a reel of its
+own, and you're asked about it two reels later (a quick pick), then again a
+few reels after that (its reading), with other reels in between — so the
+first recall comes while it's fresh and the gaps grow.
 
 | Gesture | Action | Borrowed from |
 |---|---|---|
-| Tap | Reveal the answer (tap again: hear it) | Tap to play |
+| Tap | Reveal the answer (tap again: hear it); on a quick pick, answer | Tap to play |
 | Swipe ↑ | Next — counts as "knew it" unless marked | Next reel |
-| Swipe ↓ | Previous card, its answer undone (first card: close) | Previous reel; pulling a photo down to close it |
-| ✕ | Close (pinching works too) | Every full-screen view on iOS |
+| Swipe ↓ | Previous reel, its answer undone (in a Watch, on the first reel: close) | Previous reel; pulling a photo down to close it |
+| ✕ | Close a Watch (pinching works too) | Every full-screen view on iOS |
 | Swipe → | Forgot | Mail-style swipe action |
 | Swipe ← | Save for later | Mail-style swipe action |
-| Double-tap | Easy — a heart pops (on a new kanji: "I already know this") | Liking a post |
+| Double-tap | Easy — a heart pops (on a new kanji: "I already know this"; anywhere else, a like the feed learns from) | Liking a post |
 | Hold | Stroke order and sound together, a soft tap on every stroke | Pressing a Live Photo |
 | Pinch | Close | Pinching a photo closed |
 
@@ -146,25 +161,25 @@ whatever is alive is written in ink; whatever floats is glass.
   it still means something.
 
 **Light gamification, no anxiety.** The day's seal — a ring round the
-day's kanji — fills as the day's cards are done: a goal to close, like
-the Activity rings, never a streak to lose. Progress made during a session
-is drawn into the seal when you come back to Today, so you see it land,
-and the ring closing is the day's one celebration. A combo chip (×3, ×4…)
-counts first-try answers and quietly resets on a miss; milestones (5, 10,
-20…) make it leap and flash. A hanko is pressed at the end of each
-session, the recap notes your best run and names any kanji you had once
-forgotten and remembered today. In the library, the kanji you'll learn
-next is the one tile marked NEXT. Saved kanji form a collection you can
-practice. There are no streaks, lives or leaderboards.
+day's kanji at the top of the feed — fills as the day's reviews and new
+kanji are done: a goal to close, like the Activity rings, never a streak to
+lose. The ring closing, and the Moment that presses the hanko just after,
+are the day's one celebration; the feed carries on, ungraded, for as long
+as you like. A combo chip (×3, ×4…) counts first-try answers and correct
+picks and quietly resets on a miss; milestones (5, 10, 20…) make it leap
+and flash, and beating your best run is a Moment of its own. In the
+library, the kanji you'll learn next is the one tile marked NEXT. Saved
+kanji form a second feed. There are no streaks, lives, points or
+leaderboards.
 
 **Screens**
 
 | Screen | Contents |
 |---|---|
-| **Today** | A greeting (and the same in kana), what is waiting in one line, the day's seal, the cards as a small deck whose top card is written as you arrive, and one button: Review or Learn (the deck lifts under a swipe up too). The light follows the hour. When you're done: a hanko seal, when the next review is, and quiet buttons (read a text, practice saved, learn more). |
-| **Kanji** | The library: all kanji by level, or only the ones you've saved. Each level has its own pastel and a rule that is also its progress. A kanji you haven't started sits pressed into the paper; once started, its tile lies on top, and its ink deepens as you learn it — faint at first, full black once known. Search takes kanji, English, kana or romaji; hold a tile for a glance. The kanji your next lesson teaches is the one tile marked NEXT. |
+| **Today** | The feed, edge to edge. Along the top: the run of first-try answers, For you · Saved, and the day's seal; the first reel of the day carries a one-line greeting (おはよう · 12 to review · 3 new). Each reel's caption says what kind it is and why it's here, and offers its kanji's page. When the day's work is done a Moment presses the hanko, and the feed carries on ungraded. |
+| **Kanji** | The library: all kanji by level, or only the ones you've saved. Each level has its own pastel and a rule that is also its progress. A kanji you haven't started sits pressed into the paper; once started, its tile lies on top, and its ink deepens as you learn it — faint at first, full black once known. Search takes kanji, English, kana or romaji; hold a tile for a glance (and Watch it). The kanji your next lesson teaches is the one tile marked NEXT. Watch saved opens the Saved feed. |
 | **Read** | Short texts with furigana only above kanji you haven't learned. The one to read next is set large with its opening line; the rest follow, each with a ring showing how much of it you can already read. Tap any word to look it up; Listen, Furigana and English are in the bar. |
-| **Kanji page** | The glyph on a sheet of practice paper, written as you arrive (hold for strokes and sound, double-tap to save), then numbered sections: meaning and readings, a memory hook (or your own), a stroke-order strip, words and a sentence — tap any of them to hear it. Save, Write and Practice are in the bar. |
+| **Kanji page** | The glyph on a sheet of practice paper, written as you arrive (hold for strokes and sound, double-tap to save), then numbered sections: meaning and readings, a memory hook (or your own), a stroke-order strip, words and a sentence — tap any of them to hear it. Save, Strokes and Watch (every reel about this kanji) are in the bar. |
 | **Menu** | Appearance, furigana, typeface, audio, voice, haptics; then pace, type readings, a daily reminder, import/export, how Sumi works, privacy, reset. |
 
 **What happens behind it**
@@ -321,10 +336,13 @@ removes the pictures again. **Nothing on a `try/…` branch reaches the
 release, Working Copy's `main` or anyone's phone until it is merged.**
 
 The app can be opened on a given screen with sample progress by setting
-`SUMI_SCENE` (`today`, `learn`, `rest`, `kanji`, `page`, `read`, `text`,
-`menu`, `about`, `study`, `answer`, `lesson`, `recap`, `onboarding`; add
-`-end` to open a screen scrolled to its end) and optionally `SUMI_HOUR`
-when launching it in a simulator — see *Showcase* in `ContentView.swift`.
+`SUMI_SCENE` (`feed`, `feed-answer`, `feed-meet`, `feed-pick`,
+`feed-picked`, `feed-which`, `feed-sound`, `feed-lookalike`, `feed-guess`,
+`feed-guessed`, `feed-word`, `feed-sentence`, `feed-story`, `feed-done`,
+`feed-saved`, `watch`, `recap`, `kanji`, `page`, `read`, `text`, `menu`,
+`about`, `onboarding`; add `-end` to open a screen scrolled to its end) and
+optionally `SUMI_HOUR` when launching it in a simulator — see *Showcase* in
+`ContentView.swift`.
 Nothing on a device can set these, so none of it runs there.
 
 ## Adding content
