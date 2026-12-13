@@ -2731,6 +2731,8 @@ struct Shake: GeometryEffect {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 0
     var lineSpacing: CGFloat = 0
+    /// Each line centred in the width instead of starting at the leading edge.
+    var centered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
@@ -2754,6 +2756,10 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if centered {
+            placeCentered(in: bounds, subviews: subviews)
+            return
+        }
         var x = bounds.minX
         var y = bounds.minY
         var rowHeight: CGFloat = 0
@@ -2767,6 +2773,36 @@ struct FlowLayout: Layout {
             view.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
+        }
+    }
+
+    /// Lines broken as above, each then centred in the width.
+    private func placeCentered(in bounds: CGRect, subviews: Subviews) {
+        var rows: [[Int]] = [[]]
+        var sizes: [CGSize] = []
+        var x: CGFloat = 0
+        for (index, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            sizes.append(size)
+            if x > 0 && x + size.width > bounds.width + 0.5 {
+                rows.append([])
+                x = 0
+            }
+            rows[rows.count - 1].append(index)
+            x += size.width + spacing
+        }
+        var y = bounds.minY
+        for row in rows where !row.isEmpty {
+            let widths: CGFloat = row.reduce(0) { $0 + sizes[$1].width }
+            let width: CGFloat = widths + spacing * CGFloat(row.count - 1)
+            let height: CGFloat = row.map { sizes[$0].height }.max() ?? 0
+            var rowX: CGFloat = bounds.minX + max((bounds.width - width) / 2, 0)
+            for index in row {
+                subviews[index].place(at: CGPoint(x: rowX, y: y), anchor: .topLeading,
+                                      proposal: ProposedViewSize(sizes[index]))
+                rowX += sizes[index].width + spacing
+            }
+            y += height + lineSpacing
         }
     }
 }
@@ -4700,7 +4736,7 @@ final class SessionModel: ObservableObject {
         var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .moment, graded: false,
                              moment: .best(combo))
         item.reason = "Your best run yet"
-        queue.insert(item, at: 0)
+        queue.insert(item, at: min(1, queue.count))
     }
 
     /// Once nothing graded is left today, the next reel says so — the day's
@@ -4715,7 +4751,9 @@ final class SessionModel: ObservableObject {
         var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .moment, graded: false,
                              moment: .dayDone)
         item.reason = "Today's reviews and new kanji"
-        queue.insert(item, at: 0)
+        // After the reel already waiting beneath, so nothing swaps under
+        // the finger that just turned the page.
+        queue.insert(item, at: min(1, queue.count))
     }
 
     /// Moves past a reel that asks nothing — a new kanji's page, a word, a
@@ -4968,7 +5006,7 @@ struct FeedPlanner {
         let pending = Set(scheduled.map { $0.item.glyph }).filter { !store.isStarted($0) }.count
         let number = store.today.learned + pending + 1
         var meet = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .teach)
-        meet.reason = "New kanji · \(number) of \(store.data.settings.newPerDay) today"
+        meet.reason = "\(number) of \(store.data.settings.newPerDay) today"
         var check: StudyItem
         if let pick = meaningPick(k, store: store, graded: true) {
             check = pick
@@ -5365,7 +5403,7 @@ struct FeedPlanner {
         case "meet":
             guard let next = store.lessonQueue.first else { return nil }
             var meet = StudyItem(glyph: next.glyph, facet: .meaning, wordIndex: 0, kind: .teach)
-            meet.reason = "New kanji · 1 of \(store.data.settings.newPerDay) today"
+            meet.reason = "1 of \(store.data.settings.newPerDay) today"
             return meet
         case "pick", "picked": item = meaningPick(k, store: store, graded: false)
         case "which": item = kanjiPick(k, store: store)
@@ -5493,11 +5531,13 @@ struct RubyText: View {
     var highlight: String? = nil
     var mode: FuriganaMode? = nil
     var onTap: ((RubyUnit) -> Void)? = nil
+    /// Each line centred, as on a reel; otherwise set from the leading edge.
+    var centered = false
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
         let base = size * min(max(scale, 0.85), 1.8)
-        FlowLayout(spacing: 0, lineSpacing: base * 0.3) {
+        FlowLayout(spacing: 0, lineSpacing: base * 0.3, centered: centered) {
             ForEach(Ruby.tokens(markup)) { token in
                 HStack(alignment: .bottom, spacing: 0) {
                     ForEach(Array(token.units.enumerated()), id: \.offset) { _, unit in
@@ -5506,7 +5546,7 @@ struct RubyText: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Ruby.plain(markup))
     }
@@ -10237,37 +10277,45 @@ struct FeedTopRow: View {
     @State private var greeting: String? = nil
 
     var body: some View {
-        VStack(spacing: Space.s) {
-            ZStack {
-                if !store.data.saved.isEmpty {
+        ZStack {
+            // The middle holds the greeting for its few seconds, then the
+            // switch — never both, so neither covers the reel below.
+            Group {
+                if let greeting = greeting {
+                    greetingLabel(greeting)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else if !store.data.saved.isEmpty {
                     scopeSwitch
-                }
-                HStack(alignment: .center, spacing: Space.s) {
-                    run
-                    Spacer(minLength: Space.s)
-                    DaySeal(progress: store.todayProgress, date: Showcase.now ?? Date(), size: 40)
+                        .transition(.opacity)
                 }
             }
-            .frame(height: 44)
-            .padding(.horizontal, Space.l)
-            if let greeting = greeting {
-                Text(greeting)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, Space.m)
-                    .frame(height: 32)
-                    .glassBackground(Capsule())
-                    .transition(.opacity.combined(with: .offset(y: -6)))
-                    .accessibilityAddTraits(.isStaticText)
+            .padding(.horizontal, 52)
+            HStack(alignment: .center, spacing: Space.s) {
+                run
+                Spacer(minLength: Space.s)
+                DaySeal(progress: store.todayProgress, date: Showcase.now ?? Date(), size: 40)
             }
         }
+        .frame(height: 44)
+        .padding(.horizontal, Space.l)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .animation(Motion.settle, value: greeting == nil)
         .onAppear(perform: greet)
         .onChange(of: model.current?.id) { _, _ in
             if model.canUndo && greeting != nil { greeting = nil }
         }
+    }
+
+    private func greetingLabel(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, Space.m)
+            .frame(height: 34)
+            .glassBackground(Capsule())
+            .accessibilityAddTraits(.isStaticText)
     }
 
     private var scopeSwitch: some View {
@@ -10294,6 +10342,8 @@ struct FeedTopRow: View {
     private func greet() {
         let day = store.todayKey
         guard store.data.greetedDay != day, model.scope == .forYou else { return }
+        // The simulator's pictures greet only on the scenes about the day.
+        if Showcase.isOn && Showcase.scene != "feed" && Showcase.scene != "feed-done" { return }
         store.data.greetedDay = day
         greeting = line()
         // In the simulator's pictures it stays until the first swipe.
@@ -11229,7 +11279,7 @@ struct ReelPage: View {
 
     private func teachSentence(_ k: Kanji) -> some View {
         VStack(spacing: Space.xs) {
-            RubyText(markup: k.sentence, size: 17, highlight: k.glyph)
+            RubyText(markup: k.sentence, size: 17, highlight: k.glyph, centered: true)
             Text(k.translation)
                 .font(.footnote)
                 .foregroundStyle(Palette.ink2)
@@ -11243,7 +11293,7 @@ struct ReelPage: View {
 
     private func contextContent(_ k: Kanji) -> some View {
         VStack(spacing: Space.l) {
-            RubyText(markup: k.sentence, size: 24, highlight: k.glyph)
+            RubyText(markup: k.sentence, size: 26, highlight: k.glyph, centered: true)
             Text(k.translation)
                 .font(.callout)
                 .foregroundStyle(Palette.ink2)
