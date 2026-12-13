@@ -1205,15 +1205,18 @@ struct PaperGrain: View {
 /// least 4.5:1 over the deepest of them). By night the same hues sink to a
 /// few percent above black.
 ///
-/// Colour here is ambient and it means one of two things, never both: the
-/// time (Today follows the hour; study gathers a cool light; a finished
-/// day settles into amber) or the level a screen belongs to. It is never
-/// used for text or for a control — those stay ink and the one accent.
+/// Colour here is ambient and it means one thing at a time: the time
+/// (the hour; a cool light for the day's reviews; amber once the day is
+/// done), the level a screen belongs to, or — in the feed — the kind of
+/// reel, so a swipe changes the light the way a new video does. It is
+/// never used for text or for a control — those stay ink and the one
+/// accent.
 enum Wash: Hashable {
     case paper
     case dawn, day, dusk, night
     case focus, done, read
     case level(JLPTLevel)
+    case reel(ReelTone)
 
     /// The wash for an hour of the day.
     static func hour(_ date: Date) -> Wash {
@@ -1262,6 +1265,37 @@ enum Wash: Hashable {
                 : [0xF7EEDA, 0xF6F1E3, 0xF6F3EC, 0xF6F0E3, 0xF6F3EC, 0xF6F3EC, 0xF6F3EC, 0xF5F2EA, 0xF3EEE2]
         case .level(let level):
             return Wash.levelMesh(level, dark: dark)
+        case .reel(let tone):
+            return Wash.reelMesh(tone, dark: dark)
+        }
+    }
+
+    /// A kind of reel's own light, gathered in the top corner and thinning
+    /// into paper where the reading happens: 桜 cherry for a new kanji,
+    /// 白緑 pale green for a quick pick, 藤 wisteria for a guess, 鳥の子
+    /// eggshell for a word or sentence, 水浅葱 pale aqua for a story.
+    private static func reelMesh(_ tone: ReelTone, dark: Bool) -> [UInt32] {
+        switch tone {
+        case .meet:
+            return dark
+                ? [0x1B0B0D, 0x110708, 0x030202, 0x120809, 0x040303, 0x000000, 0x030202, 0x000000, 0x0C0705]
+                : [0xF8E1E0, 0xF8E9E4, 0xF6F1EA, 0xF8E8E3, 0xF6F2EB, 0xF6F3EC, 0xF5F0EB, 0xF6F3EC, 0xF7ECE4]
+        case .pick:
+            return dark
+                ? [0x07150A, 0x050C06, 0x010201, 0x061108, 0x020302, 0x000000, 0x020302, 0x000000, 0x050B05]
+                : [0xDFEEE2, 0xE8F2E8, 0xF3F4EC, 0xE6F0E6, 0xF3F4EC, 0xF6F3EC, 0xF1F3EC, 0xF6F3EC, 0xEAF1E6]
+        case .guess:
+            return dark
+                ? [0x110C24, 0x0A0816, 0x020204, 0x0C0A19, 0x030305, 0x000000, 0x030306, 0x000000, 0x08060F]
+                : [0xE5E0F3, 0xECE8F2, 0xF4F1EC, 0xEAE5F2, 0xF4F1EC, 0xF6F3EC, 0xF1EEF0, 0xF6F3EC, 0xEDE9F1]
+        case .say:
+            return dark
+                ? [0x1A1304, 0x0F0B03, 0x030201, 0x110C04, 0x040302, 0x000000, 0x030201, 0x000000, 0x0B0803]
+                : [0xF9EDCF, 0xF8F0DD, 0xF6F3EA, 0xF8EFDA, 0xF6F2E9, 0xF6F3EC, 0xF6F1E7, 0xF6F3EC, 0xF8EEDD]
+        case .story:
+            return dark
+                ? [0x051618, 0x040C0D, 0x010202, 0x050F12, 0x020303, 0x000000, 0x020304, 0x000000, 0x040A0E]
+                : [0xDAEDEE, 0xE5F1F0, 0xF2F4EE, 0xE2EEF0, 0xF2F3EE, 0xF6F3EC, 0xEEF1F0, 0xF6F3EC, 0xE4EEF2]
         }
     }
 
@@ -1295,6 +1329,13 @@ enum Wash: Hashable {
                 : [0xE9E7E2, 0xEEECE6, 0xF5F2EB, 0xEEECE6, 0xF5F2EB, 0xF6F3EC, 0xF6F3EC, 0xF6F3EC, 0xF0EEE8]
         }
     }
+}
+
+/// The light of each kind of reel in the feed. A review keeps the cool
+/// light of study (`Wash.focus`) and a moment the amber of a day done
+/// (`Wash.done`); the rest have their own.
+enum ReelTone: Hashable {
+    case meet, pick, guess, say, story
 }
 
 extension JLPTLevel {
@@ -3793,12 +3834,19 @@ struct SaveFile: Codable {
     var packs: [ContentPack] = []
     var saved: [String] = []
     var bestCombo = 0
+    /// How much each kind of reel is wanted, learned from what is lingered
+    /// on and what is flicked past (1 = neutral, 0.5…1.8).
+    var taste: [String: Double] = [:]
+    /// Moments already shown, so none of them repeats.
+    var moments: [String] = []
+    /// The study day the feed last greeted you on.
+    var greetedDay = ""
 
     init() {}
 
     enum CodingKeys: String, CodingKey {
         case version, cards, settings, days, log, notes, priority, readPassages, onboarded, packs
-        case saved, bestCombo
+        case saved, bestCombo, taste, moments, greetedDay
     }
 
     init(from decoder: Decoder) throws {
@@ -3815,6 +3863,9 @@ struct SaveFile: Codable {
         packs = (try? c.decode([ContentPack].self, forKey: .packs)) ?? []
         saved = (try? c.decode([String].self, forKey: .saved)) ?? []
         bestCombo = (try? c.decode(Int.self, forKey: .bestCombo)) ?? 0
+        taste = (try? c.decode([String: Double].self, forKey: .taste)) ?? [:]
+        moments = (try? c.decode([String].self, forKey: .moments)) ?? []
+        greetedDay = (try? c.decode(String.self, forKey: .greetedDay)) ?? ""
     }
 }
 
@@ -4069,62 +4120,80 @@ final class Store: ObservableObject {
         data = fresh
     }
 
-    // MARK: Building sessions
+    // MARK: What the feed needs to know
 
-    func reviewItems(limit: Int?) -> [StudyItem] {
-        let now = Date()
-        var due = dueCards(at: now)
-        let model = fsrs
-        func risk(_ c: Card) -> Double {
-            guard let last = c.lastReview else { return 0 }
-            return model.retrievability(elapsedDays: now.timeIntervalSince(last) / 86_400, stability: c.stability)
+    /// New kanji still to come today: the day's pace, as long as there is
+    /// something left to learn.
+    var lessonsAvailableToday: Int {
+        let left = lessonsLeftToday
+        guard left > 0 else { return 0 }
+        var unstarted = 0
+        for k in library.kanji where !isStarted(k.glyph) {
+            unstarted += 1
+            if unstarted >= left { break }
         }
-        if let limit = limit, due.count > limit {
-            // Catch-up: the cards you're most likely to have forgotten first.
-            due.sort { risk($0) < risk($1) }
-            due = Array(due.prefix(limit))
-        }
-        due.shuffle()
-        return due.map { makeItem($0.glyph, $0.facet, reps: $0.reps) }
-    }
-
-    /// A lesson's first retrievals — meaning, then reading, for each new
-    /// kanji. The session weaves them between the pages that teach them.
-    func lessonItems(for kanji: [Kanji]) -> [StudyItem] {
-        var items: [StudyItem] = []
-        for k in kanji {
-            items.append(makeItem(k.glyph, .meaning, reps: 0, check: true))
-            if !k.words.isEmpty { items.append(makeItem(k.glyph, .reading, reps: 0, check: true)) }
-        }
-        return items
+        return unstarted
     }
 
     /// Today's ink: the share of what's asked of you today that's done.
-    /// Full when nothing is waiting.
+    /// Full when nothing is waiting — including once there is nothing left
+    /// to learn at all.
     var todayProgress: Double {
         let done = today.reviews
-        let remaining = dueCount + lessonsLeftToday * 2
+        let remaining = dueCount + lessonsAvailableToday * 2
         guard done + remaining > 0 else { return 1 }
         return Double(done) / Double(done + remaining)
     }
 
-    /// Practice outside the schedule — answers here never change intervals.
-    func practiceItems(for glyphs: [String]) -> [StudyItem] {
-        var items: [StudyItem] = []
-        for glyph in glyphs {
-            guard let k = library.byGlyph[glyph] else { continue }
-            items.append(makeItem(glyph, .meaning, reps: Int.random(in: 0...9)))
-            if !k.words.isEmpty { items.append(makeItem(glyph, .reading, reps: Int.random(in: 0...9))) }
+    /// How likely a kanji is to be recalled right now: the weaker of its
+    /// meaning and its reading. 1 for a kanji not started yet.
+    func recall(of glyph: String, at now: Date = Date()) -> Double {
+        let model = fsrs
+        var weakest = 1.0
+        for facet in [Facet.meaning, Facet.reading] {
+            guard let c = card(glyph, facet), let last = c.lastReview else { continue }
+            let r = model.retrievability(elapsedDays: now.timeIntervalSince(last) / 86_400, stability: c.stability)
+            weakest = min(weakest, r)
         }
-        return items.shuffled()
+        return weakest
     }
 
-    /// Readings rotate through a kanji's words from one review to the next,
-    /// so the reading is tied to vocabulary, not to one memorized pair.
-    private func makeItem(_ glyph: String, _ facet: Facet, reps: Int, check: Bool = false) -> StudyItem {
-        let count = library.byGlyph[glyph]?.words.count ?? 0
-        return StudyItem(glyph: glyph, facet: facet, wordIndex: count > 0 ? reps % count : 0, check: check)
+    /// Kanji already met, in study order.
+    var seenKanji: [Kanji] { library.kanji.filter { isStarted($0.glyph) } }
+
+    /// "Seen today", "Last seen 3 days ago" — a reel's quiet reason.
+    func seenLine(for glyph: String) -> String {
+        let dates = [Facet.meaning, Facet.reading].compactMap { card(glyph, $0)?.lastReview }
+        guard let last = dates.max() else { return "Coming up" }
+        let days = clock.daysBetween(last, Date())
+        if days <= 0 { return "Seen today" }
+        if days == 1 { return "Last seen yesterday" }
+        return "Last seen \(days) days ago"
     }
+
+    /// How much a kind of reel is wanted (see `SaveFile.taste`).
+    func taste(_ key: String) -> Double { data.taste[key] ?? 1 }
+
+    /// Leans the feed a little toward a kind of reel, or away from it.
+    func nudgeTaste(_ key: String, by factor: Double) {
+        let now = taste(key)
+        let next = min(max(now * factor, 0.5), 1.8)
+        guard abs(next - now) > 0.001 else { return }
+        data.taste[key] = next
+    }
+
+    func hasMoment(_ key: String) -> Bool { data.moments.contains(key) }
+
+    func markMoment(_ key: String) {
+        guard !data.moments.contains(key) else { return }
+        var list = data.moments
+        list.append(key)
+        if list.count > 400 { list.removeFirst(list.count - 400) }
+        data.moments = list
+    }
+
+    /// Kanji held well enough to read without help.
+    var knownCount: Int { library.kanji.filter { isKnown($0.glyph) }.count }
 
     // MARK: Statistics
 
@@ -4287,14 +4356,25 @@ struct BackupDocument: FileDocument {
 
 // MARK: - 6. Sessions
 
+/// One reel of a feed.
 struct StudyItem: Identifiable, Hashable {
     enum Kind: Hashable {
-        /// A graded card.
+        /// Recall a kanji's meaning or a word's reading (Remember).
         case card
-        /// An ungraded sentence that puts a kanji just seen in context.
+        /// A sentence that puts a kanji to work (Say it).
         case context
-        /// A new kanji being introduced in a lesson.
+        /// A kanji met for the first time (Meet).
         case teach
+        /// Tap one of three (Quick pick).
+        case pick
+        /// Its parts first, the kanji a beat later (Guess).
+        case guess
+        /// A word, spoken (Say it).
+        case word
+        /// One line of a text — a part of a mini-series (Story).
+        case story
+        /// Something worth stopping for (Moments).
+        case moment
     }
 
     let id = UUID()
@@ -4302,12 +4382,102 @@ struct StudyItem: Identifiable, Hashable {
     let facet: Facet
     let wordIndex: Int
     var kind: Kind = .card
-    /// A first retrieval inside a lesson, soon after the kanji was shown.
+    /// A first retrieval of a new kanji, soon after it was met.
     var check = false
+    /// Whether an answer here goes into the schedule. Everything the feed
+    /// offers beyond the day's work is ungraded, so scrolling longer can
+    /// only ever add exposure.
+    var graded = true
+    var pick: Pick? = nil
+    var passageID: String? = nil
+    var line = 0
+    var moment: Moment? = nil
+    /// One quiet line under the reel: why it is here.
+    var reason = ""
+
+    /// What the feed learns your taste by.
+    var tasteKey: String {
+        switch kind {
+        case .card: return graded ? "remember" : "practice"
+        case .context: return "sentence"
+        case .teach: return "meet"
+        case .pick: return "pick." + (pick?.style.key ?? "meaning")
+        case .guess: return "guess"
+        case .word: return "word"
+        case .story: return "story"
+        case .moment: return "moment"
+        }
+    }
+}
+
+/// A question whose answers are on the reel: tap one.
+struct Pick: Hashable {
+    enum Style: Hashable {
+        /// A kanji: which meaning?
+        case meaning
+        /// A meaning: which kanji?
+        case kanji
+        /// A word, heard: which one?
+        case sound
+        /// Look-alikes: which one means this?
+        case lookalike
+        /// A text's own question.
+        case story
+
+        var key: String {
+            switch self {
+            case .meaning: return "meaning"
+            case .kanji: return "kanji"
+            case .sound: return "sound"
+            case .lookalike: return "lookalike"
+            case .story: return "story"
+            }
+        }
+    }
+
+    var style: Style
+    var prompt: String
+    /// What sits large above the answers: a kanji, a meaning — nothing
+    /// when the question is heard.
+    var subject: String
+    var options: [String]
+    var answer: Int
+    /// Kana said aloud, for a question that is heard.
+    var spoken = ""
+    /// Shown once answered: a tip, an explanation.
+    var note = ""
+}
+
+/// The rare reels: things worth stopping for.
+enum Moment: Hashable {
+    /// The day's reviews and new kanji are all done.
+    case dayDone
+    /// A new best run of first-try answers.
+    case best(Int)
+    /// A round number of kanji now held for days.
+    case known(Int)
+    /// A text that can now mostly be read: its id, and how much (percent).
+    case canRead(String, Int)
+
+    /// Remembered once shown, so a moment never repeats.
+    func key(day: String) -> String {
+        switch self {
+        case .dayDone: return "done-" + day
+        case .best(let n): return "best-\(n)"
+        case .known(let n): return "known-\(n)"
+        case .canRead(let id, let percent): return "read-\(id)-\(percent)"
+        }
+    }
+}
+
+/// Which feed is showing: everything, or only what you've saved — as
+/// short-video apps have For You and Following.
+enum FeedScope: String, Hashable {
+    case forYou, saved
 }
 
 enum SessionMode: Hashable {
-    case review, lesson, practice
+    case review, lesson, practice, feed
 }
 
 struct SessionLaunch: Identifiable, Hashable {
@@ -4331,14 +4501,15 @@ struct SessionResult {
     var started = Date()
 }
 
-/// One vertical feed for everything: a lesson's pages and their checks, or
-/// a review run. Every move can be taken back with a swipe down.
+/// One vertical feed for everything: the endless home feed, or a finite
+/// run of reels — a kanji's Watch, or an older lesson or review. Every
+/// move can be taken back with a swipe down.
 ///
-/// The order inside a session follows what's known about memory:
+/// The order inside follows what's known about memory:
 ///   · retrieval, not re-reading — every card asks before it tells
 ///   · expanding retrieval — a new kanji is recalled soon after it's shown,
-///     then again a little later, other kanji in between (interleaving)
-///   · a miss comes back a few cards later, while the correction is fresh,
+///     then again a little later, other reels in between (interleaving)
+///   · a miss comes back a few reels later, while the correction is fresh,
 ///     preceded by the kanji in a sentence (elaborative feedback)
 ///   · the same kanji never appears twice in a row
 final class SessionModel: ObservableObject {
@@ -4350,11 +4521,16 @@ final class SessionModel: ObservableObject {
     @Published private(set) var canUndo = false
     @Published private(set) var combo = 0
 
-    private let contextGlyphs: Set<String>
+    private var contextGlyphs: Set<String>
     private var contextShown = Set<String>()
     private var sinceContext = 0
     private var failed = Set<String>()
     private var history: [Snapshot] = []
+    /// What the home feed shows next; nil for a finite run.
+    private var planner: FeedPlanner? = nil
+    /// The best run before this feed began, so beating it is noticed once.
+    private var bestBefore: Int? = nil
+    private var bestNoticed = false
 
     private struct Snapshot {
         var save: SaveFile
@@ -4366,6 +4542,7 @@ final class SessionModel: ObservableObject {
         var combo: Int
         var contextShown: Set<String>
         var sinceContext: Int
+        var planner: FeedPlanner?
     }
 
     init(mode: SessionMode, items: [StudyItem], contextGlyphs: Set<String> = []) {
@@ -4375,40 +4552,81 @@ final class SessionModel: ObservableObject {
         let cards = items.filter { $0.kind == .card }
         if mode == .lesson && !teach.isEmpty {
             self.queue = SessionModel.lessonWeave(teach: teach, cards: cards)
+        } else if items.contains(where: { $0.kind != .card }) {
+            // Already arranged, reel by reel (a kanji's Watch).
+            self.queue = items
         } else {
             self.queue = SessionModel.interleave(cards)
         }
-        self.total = teach.count + cards.count
+        self.total = items.filter { SessionModel.counts($0) }.count
     }
 
+    /// The endless feed. It starts empty and keeps itself a few reels
+    /// ahead (`refill`).
+    init(feed scope: FeedScope) {
+        self.mode = .feed
+        self.contextGlyphs = []
+        self.queue = []
+        self.total = 0
+        let clock: Double = max(Date().timeIntervalSince1970 * 1000, 1)
+        let seed: UInt64 = Showcase.isOn ? 0x5EED_F00D : UInt64(clock)
+        self.planner = FeedPlanner(scope: scope, seed: seed)
+    }
+
+    var scope: FeedScope? { planner?.scope }
     var current: StudyItem? { queue.first }
     var upcoming: StudyItem? { queue.count > 1 ? queue[1] : nil }
-    /// The card under the next one — the third card of the deck.
     var afterNext: StudyItem? { queue.count > 2 ? queue[2] : nil }
-    /// The fourth card: hidden, ready to fade in as the deck moves.
     var fourth: StudyItem? { queue.count > 3 ? queue[3] : nil }
     /// The page "back" would restore — the one on screen before the last move.
     var previousItem: StudyItem? { history.last?.queue.first }
-    var isFinished: Bool { queue.isEmpty }
+    /// The home feed never finishes; a finite run does when it's empty.
+    var isFinished: Bool { queue.isEmpty && mode != .feed }
     var progress: Double { total == 0 ? 1 : Double(completed) / Double(total) }
+
+    /// What a progress line counts: everything but the pages in between.
+    private static func counts(_ item: StudyItem) -> Bool {
+        item.kind != .context && item.kind != .moment
+    }
 
     private static func key(_ item: StudyItem) -> String { item.glyph + "#" + item.facet.rawValue }
 
     private func remember(_ store: Store) {
         history.append(Snapshot(save: store.data, queue: queue, completed: completed, total: total,
                                 result: result, failed: failed, combo: combo,
-                                contextShown: contextShown, sinceContext: sinceContext))
-        if history.count > 60 { history.removeFirst() }
+                                contextShown: contextShown, sinceContext: sinceContext, planner: planner))
+        let limit: Int = mode == .feed ? 30 : 60
+        if history.count > limit { history.removeFirst(history.count - limit) }
         canUndo = true
     }
 
-    /// Records an answer. A miss goes back into the feed a few cards later,
-    /// so it's retrieved again while the correction is fresh.
+    /// Keeps the feed five reels ahead of you.
+    func refill(store: Store) {
+        guard mode == .feed, var plan = planner else { return }
+        if contextGlyphs.isEmpty {
+            contextGlyphs = Set(store.library.kanji.filter { !$0.sentence.isEmpty }.map(\.glyph))
+        }
+        if bestBefore == nil { bestBefore = store.data.bestCombo }
+        var next = queue
+        var added = 0
+        while next.count < 5 && added < 8 {
+            guard let item = plan.next(store: store, queued: next) else { break }
+            next.append(item)
+            added += 1
+        }
+        planner = plan
+        if added > 0 { queue = next }
+    }
+
+    /// Records an answer to a card or a pick. Graded answers go into the
+    /// schedule; a miss comes back a few reels later, so it's retrieved
+    /// again while the correction is fresh.
     func commit(_ rating: Rating, ms: Int, miss: MissReason?, store: Store) {
-        guard let item = queue.first, item.kind == .card else { return }
+        guard let item = queue.first, item.kind == .card || item.kind == .pick else { return }
         remember(store)
         let before = store.card(item.glyph, item.facet)
-        if mode != .practice {
+        let graded: Bool = item.graded && mode != .practice
+        if graded {
             store.record(rating, glyph: item.glyph, facet: item.facet, ms: ms, miss: miss)
         }
         var next = Array(queue.dropFirst())
@@ -4417,26 +4635,32 @@ final class SessionModel: ObservableObject {
         let key = SessionModel.key(item)
         if rating == .again {
             failed.insert(key)
-            if !r.missed.contains(item.glyph) { r.missed.append(item.glyph) }
+            if !item.glyph.isEmpty && !r.missed.contains(item.glyph) { r.missed.append(item.glyph) }
             combo = 0
-            // The sentence first — the kanji at work, while the miss is
-            // fresh — then the card itself again a few cards later.
-            if let context = contextPage(for: item) { next.insert(context, at: 0) }
-            let position = min(next.count, Int.random(in: 3...6))
-            next.insert(StudyItem(glyph: item.glyph, facet: item.facet, wordIndex: item.wordIndex,
-                                  check: item.check), at: position)
+            if item.kind == .card || item.graded {
+                // The sentence first — the kanji at work, while the miss is
+                // fresh — then the same question again a few reels later.
+                if graded, let context = contextPage(for: item) { next.insert(context, at: 0) }
+                let reason: String = item.graded ? "Missed a moment ago — once more" : item.reason
+                let again = StudyItem(glyph: item.glyph, facet: item.facet, wordIndex: item.wordIndex,
+                                      kind: item.kind, check: item.check, graded: item.graded, pick: item.pick,
+                                      passageID: item.passageID, line: item.line, moment: item.moment,
+                                      reason: reason)
+                let position = min(next.count, Int.random(in: 3...6))
+                next.insert(again, at: position)
+            }
         } else {
             if !failed.contains(key) {
                 r.firstTry += 1
                 combo += 1
                 r.bestCombo = max(r.bestCombo, combo)
-                if (before?.lapses ?? 0) > 0 && !r.recovered.contains(item.glyph) {
+                if graded && (before?.lapses ?? 0) > 0 && !r.recovered.contains(item.glyph) {
                     r.recovered.append(item.glyph)
                 }
                 sinceContext += 1
                 // Now and then, a sentence for a kanji just recalled —
                 // variety for attention, context for meaning.
-                if sinceContext >= 10, let context = contextPage(for: item) {
+                if mode == .review && sinceContext >= 10, let context = contextPage(for: item) {
                     next.insert(context, at: 0)
                 }
             }
@@ -4445,44 +4669,87 @@ final class SessionModel: ObservableObject {
         result = r
         queue = next
         if store.data.bestCombo < r.bestCombo { store.data.bestCombo = r.bestCombo }
+        if mode == .feed {
+            noticeBest()
+            noticeDayDone(store: store)
+            refill(store: store)
+        }
     }
 
     /// An ungraded sentence page for a kanji, once per session. Lessons
     /// already show the sentence on the kanji's own page.
     private func contextPage(for item: StudyItem) -> StudyItem? {
-        guard mode == .review, contextGlyphs.contains(item.glyph), !contextShown.contains(item.glyph) else {
+        guard mode == .review || mode == .feed, contextGlyphs.contains(item.glyph),
+              !contextShown.contains(item.glyph) else {
             return nil
         }
         contextShown.insert(item.glyph)
         sinceContext = 0
-        return StudyItem(glyph: item.glyph, facet: item.facet, wordIndex: item.wordIndex, kind: .context)
+        var page = StudyItem(glyph: item.glyph, facet: item.facet, wordIndex: item.wordIndex, kind: .context)
+        if mode == .feed {
+            page.graded = false
+            page.reason = "The kanji you just missed, at work"
+        }
+        return page
     }
 
-    /// Moves past a lesson page or a context page.
+    /// Beating your best run (of five or more) is a moment, once per feed.
+    private func noticeBest() {
+        guard !bestNoticed, let before = bestBefore, before >= 5, combo > before else { return }
+        bestNoticed = true
+        var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .moment, graded: false,
+                             moment: .best(combo))
+        item.reason = "Your best run yet"
+        queue.insert(item, at: 0)
+    }
+
+    /// Once nothing graded is left today, the next reel says so — the day's
+    /// one celebration. Everything after it is extra.
+    private func noticeDayDone(store: Store) {
+        guard planner?.scope == .forYou, store.today.reviews > 0 else { return }
+        let key = Moment.dayDone.key(day: store.todayKey)
+        guard !store.hasMoment(key), store.dueCount == 0, store.lessonsAvailableToday == 0 else { return }
+        let waiting = queue.contains { $0.graded && ($0.kind == .card || $0.kind == .pick || $0.kind == .teach) }
+        guard !waiting, !(planner?.hasScheduled ?? false) else { return }
+        store.markMoment(key)
+        var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .moment, graded: false,
+                             moment: .dayDone)
+        item.reason = "Today's reviews and new kanji"
+        queue.insert(item, at: 0)
+    }
+
+    /// Moves past a reel that asks nothing — a new kanji's page, a word, a
+    /// sentence, a guess, a line of a story, a moment — or a pick left
+    /// unanswered.
     func advancePage(store: Store) {
         guard let item = queue.first, item.kind != .card else { return }
         remember(store)
         var next = queue
         next.removeFirst()
-        if item.kind == .teach { completed += 1 }
+        if SessionModel.counts(item) { completed += 1 }
         queue = next
+        if mode == .feed { refill(store: store) }
     }
 
-    /// "I already know this one" on a lesson page: it's marked known and its
-    /// checks disappear.
+    /// "I already know this one" on a new kanji: it's marked known and its
+    /// checks disappear, including those not yet in the feed.
     func skipKnown(_ glyph: String, store: Store) {
         remember(store)
         store.markKnown([glyph])
         let before = queue.count
         queue.removeAll { $0.glyph == glyph }
+        planner?.forget(glyph)
         total = max(total - (before - queue.count), completed)
+        if mode == .feed { refill(store: store) }
     }
 
-    /// Brings back the previous page exactly as it was.
+    /// Brings back the previous page exactly as it was. Only progress goes
+    /// back — answers, the day's tally, the log — never a setting or a save
+    /// made elsewhere in the meantime.
     @discardableResult
     func undo(store: Store) -> Bool {
         guard let last = history.popLast() else { return false }
-        if mode != .practice { store.data = last.save }
+        if mode != .practice { store.restoreProgress(last.save) }
         queue = last.queue
         completed = last.completed
         total = last.total
@@ -4491,14 +4758,17 @@ final class SessionModel: ObservableObject {
         combo = last.combo
         contextShown = last.contextShown
         sinceContext = last.sinceContext
+        planner = last.planner
         canUndo = !history.isEmpty
         return true
     }
 
-    func skipCurrent() {
+    /// A reel that can't be shown (its content is missing) is passed over.
+    func skipCurrent(store: Store) {
         guard !queue.isEmpty else { return }
         queue.removeFirst()
-        total = max(completed + queue.filter { $0.kind != .context }.count, completed)
+        total = max(completed + queue.filter { SessionModel.counts($0) }.count, completed)
+        if mode == .feed { refill(store: store) }
     }
 
     /// Mixes facets so the same kanji never appears twice in a row
@@ -4541,6 +4811,600 @@ final class SessionModel: ObservableObject {
         let taught = Set(teach.map(\.glyph))
         out += cards.filter { !taught.contains($0.glyph) }
         return out
+    }
+}
+
+// MARK: The feed's planner
+
+/// Decides what the feed shows next, one reel at a time, a few reels
+/// ahead of you.
+///
+///   · Work first. Due reviews, most at risk first, two or three at a time
+///     — the count varies, so even the rhythm can't be predicted — with one
+///     lighter reel between runs. Reviews come before new kanji.
+///   · New kanji one at a time, at the day's pace: a Meet reel, its meaning
+///     checked two reels later, its reading a few reels after that
+///     (expanding retrieval). At most two are in flight.
+///   · Then, for as long as you scroll: light reels about kanji you've met,
+///     none of them graded, so scrolling longer only ever adds exposure.
+///     Their kinds lean toward what you linger on and away from what you
+///     flick past; their kanji lean toward the ones you hold least well.
+///
+/// A value type, so a swipe back can take it back with everything else.
+struct FeedPlanner {
+    struct Scheduled: Hashable {
+        var at: Int
+        var item: StudyItem
+    }
+
+    let scope: FeedScope
+    /// Reels handed out so far.
+    private(set) var served = 0
+    private var recentGlyphs: [String] = []
+    private var recentKinds: [String] = []
+    private var workRun = 0
+    private var workTarget = 2
+    private var scheduled: [Scheduled] = []
+    private var story: String? = nil
+    private var storyLine = 0
+    private var lightSinceStory = 0
+    private var rng: SeededRandom
+
+    init(scope: FeedScope, seed: UInt64) {
+        self.scope = scope
+        self.rng = SeededRandom(seed: seed)
+    }
+
+    /// A new kanji's checks are still to come.
+    var hasScheduled: Bool { !scheduled.isEmpty }
+
+    /// The next reel, or nil when there is nothing at all to show.
+    mutating func next(store: Store, queued: [StudyItem]) -> StudyItem? {
+        guard let item = choose(store: store, queued: queued) else { return nil }
+        served += 1
+        if !item.glyph.isEmpty {
+            recentGlyphs.append(item.glyph)
+            if recentGlyphs.count > 8 { recentGlyphs.removeFirst() }
+        }
+        recentKinds.append(item.tasteKey)
+        if recentKinds.count > 4 { recentKinds.removeFirst() }
+        return item
+    }
+
+    /// "I already know this": the kanji's checks are no longer needed.
+    mutating func forget(_ glyph: String) {
+        scheduled.removeAll { $0.item.glyph == glyph }
+    }
+
+    private mutating func choose(store: Store, queued: [StudyItem]) -> StudyItem? {
+        if served == 0, let wanted = Showcase.reel, let item = showcase(wanted, store: store) {
+            return item
+        }
+        if let index = scheduled.firstIndex(where: { $0.at <= served }) {
+            let due = scheduled.remove(at: index)
+            if store.library.byGlyph[due.item.glyph] != nil {
+                if recentGlyphs.last != due.item.glyph { return due.item }
+                // Never the same kanji twice in a row: one reel later.
+                scheduled.append(Scheduled(at: served + 1, item: due.item))
+            }
+        }
+        if scope == .forYou, let work = work(store: store, queued: queued) {
+            return work
+        }
+        workRun = 0
+        workTarget = rng.unit() < 0.5 ? 2 : 3
+        return light(store: store, queued: queued)
+    }
+
+    // MARK: The day's work
+
+    private mutating func work(store: Store, queued: [StudyItem]) -> StudyItem? {
+        guard workRun < workTarget else { return nil }
+        let now = Date()
+        var waiting = Set<String>()
+        for item in queued where item.graded && (item.kind == .card || item.kind == .pick) {
+            waiting.insert(Card.key(item.glyph, item.facet))
+        }
+        let due = store.dueCards(at: now).filter { !waiting.contains($0.id) }
+        if !due.isEmpty {
+            guard let card = mostAtRisk(due, store: store, now: now) else { return nil }
+            workRun += 1
+            return review(card, store: store)
+        }
+        guard let k = nextToLearn(store: store, queued: queued) else { return nil }
+        workRun += 1
+        return introduce(k, store: store)
+    }
+
+    /// The card you're most likely to have forgotten, never the kanji just
+    /// shown. Ties go to the first in card order, so a run is repeatable.
+    private func mostAtRisk(_ due: [Card], store: Store, now: Date) -> Card? {
+        let last = recentGlyphs.last
+        let model = store.fsrs
+        var best: Card? = nil
+        var lowest = Double.infinity
+        for card in due where card.glyph != last {
+            var r = 0.0
+            if let seen = card.lastReview {
+                r = model.retrievability(elapsedDays: now.timeIntervalSince(seen) / 86_400, stability: card.stability)
+            }
+            if r < lowest || (r == lowest && card.id < (best?.id ?? "")) {
+                lowest = r
+                best = card
+            }
+        }
+        return best
+    }
+
+    /// Readings rotate through a kanji's words from one review to the next,
+    /// so the reading is tied to vocabulary, not to one memorized pair.
+    private func review(_ card: Card, store: Store) -> StudyItem {
+        let count = store.library.byGlyph[card.glyph]?.words.count ?? 0
+        var item = StudyItem(glyph: card.glyph, facet: card.facet, wordIndex: count > 0 ? card.reps % count : 0)
+        switch card.phase {
+        case .review: item.reason = "Due today"
+        case .learning: item.reason = "Met earlier today"
+        case .relearning: item.reason = "Missed last time"
+        }
+        return item
+    }
+
+    /// The next kanji in study order, if today's pace allows another and
+    /// fewer than two are still waiting for their first check.
+    private func nextToLearn(store: Store, queued: [StudyItem]) -> Kanji? {
+        var inFlight = Set(scheduled.map { $0.item.glyph })
+        for item in queued where (item.kind == .teach && item.graded) || item.check {
+            inFlight.insert(item.glyph)
+        }
+        let unrecorded = inFlight.filter { !store.isStarted($0) }.count
+        guard unrecorded < 2, store.lessonsAvailableToday - unrecorded > 0 else { return nil }
+        let last = recentGlyphs.last
+        return store.lessonQueue.first { !inFlight.contains($0.glyph) && $0.glyph != last }
+    }
+
+    /// A new kanji's page; its meaning is checked two reels later (a pick,
+    /// with look-alikes among the answers), its reading about five later.
+    private mutating func introduce(_ k: Kanji, store: Store) -> StudyItem {
+        let pending = Set(scheduled.map { $0.item.glyph }).filter { !store.isStarted($0) }.count
+        let number = store.today.learned + pending + 1
+        var meet = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .teach)
+        meet.reason = "New kanji · \(number) of \(store.data.settings.newPerDay) today"
+        var check: StudyItem
+        if let pick = meaningPick(k, store: store, graded: true) {
+            check = pick
+        } else {
+            check = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0)
+        }
+        check.check = true
+        check.reason = "Check · met a moment ago"
+        scheduled.append(Scheduled(at: served + 2, item: check))
+        if !k.words.isEmpty {
+            var reading = StudyItem(glyph: k.glyph, facet: .reading, wordIndex: 0, check: true)
+            reading.reason = "Check · met a few reels ago"
+            scheduled.append(Scheduled(at: served + 5, item: reading))
+        }
+        return meet
+    }
+
+    // MARK: The endless rest
+
+    private mutating func light(store: Store, queued: [StudyItem]) -> StudyItem? {
+        let pool: [Kanji] = scope == .saved ? store.savedKanji : store.seenKanji
+        guard !pool.isEmpty else { return preview(store: store) }
+        lightSinceStory += 1
+        if let id = story, lightSinceStory >= 3, let item = storyNext(id, store: store) {
+            lightSinceStory = 0
+            return item
+        }
+        if scope == .forYou && served % 10 == 9, let moment = pendingMoment(store: store, queued: queued) {
+            return moment
+        }
+        var kinds: [(String, Double)] = [
+            ("word", 1.0), ("sentence", 0.8), ("pick.meaning", 0.9), ("pick.kanji", 0.6),
+            ("pick.sound", 0.8), ("pick.lookalike", 0.45), ("guess", 0.7),
+            ("practice", scope == .saved ? 1.0 : 0.5)
+        ]
+        if scope == .forYou && story == nil && pool.count >= 5 {
+            kinds.append(("story", 0.7))
+        }
+        for _ in 0..<8 {
+            var weights: [(String, Double)] = []
+            for (key, base) in kinds {
+                weights.append((key, base * store.taste(key) * repetition(key)))
+            }
+            guard let key = weighted(weights) else { break }
+            if let item = build(key, pool: pool, store: store) { return item }
+            kinds.removeAll { $0.0 == key }
+            if kinds.isEmpty { break }
+        }
+        // Whatever else fails, there is always a word to say.
+        guard let k = chooseKanji(pool, store: store, where: { !$0.words.isEmpty }) else {
+            return preview(store: store)
+        }
+        return wordReel(k, store: store)
+    }
+
+    /// Never the same kind three times running, and rarely twice.
+    private func repetition(_ key: String) -> Double {
+        let lastTwo = Array(recentKinds.suffix(2))
+        if lastTwo.count == 2 && lastTwo[0] == key && lastTwo[1] == key { return 0 }
+        return recentKinds.last == key ? 0.35 : 1
+    }
+
+    private mutating func build(_ key: String, pool: [Kanji], store: Store) -> StudyItem? {
+        let library = store.library
+        switch key {
+        case "word":
+            guard let k = chooseKanji(pool, store: store, where: { !$0.words.isEmpty }) else { return nil }
+            return wordReel(k, store: store)
+        case "sentence":
+            guard let k = chooseKanji(pool, store: store, where: { !$0.sentence.isEmpty }) else { return nil }
+            let item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .context, graded: false)
+            return reasoned(item, k, store)
+        case "pick.meaning":
+            guard let k = chooseKanji(pool, store: store, where: { _ in true }) else { return nil }
+            let pick = meaningPick(k, store: store, graded: false)
+            return reasoned(pick, k, store)
+        case "pick.kanji":
+            guard let k = chooseKanji(pool, store: store, where: { !$0.primaryMeaning.isEmpty }) else { return nil }
+            let pick = kanjiPick(k, store: store)
+            return reasoned(pick, k, store)
+        case "pick.sound":
+            guard let k = chooseKanji(pool, store: store, where: { !$0.words.isEmpty }) else { return nil }
+            let pick = soundPick(k, store: store)
+            return reasoned(pick, k, store)
+        case "pick.lookalike":
+            guard let k = chooseKanji(pool, store: store, where: { !library.confusions(for: $0.glyph).isEmpty }) else {
+                return nil
+            }
+            let pick = lookalikePick(k, store: store)
+            return reasoned(pick, k, store)
+        case "guess":
+            guard let k = chooseKanji(pool, store: store, where: { FeedPlanner.hasParts($0) }) else { return nil }
+            return reasoned(guessReel(k), k, store)
+        case "practice":
+            guard let k = chooseKanji(pool, store: store, where: { _ in true }) else { return nil }
+            let reel = practiceReel(k)
+            return reasoned(reel, k, store)
+        case "story":
+            return startStory(store: store)
+        default:
+            return nil
+        }
+    }
+
+    private func reasoned(_ item: StudyItem?, _ k: Kanji, _ store: Store) -> StudyItem? {
+        guard var item = item else { return nil }
+        if item.reason.isEmpty { item.reason = lightReason(k.glyph, store: store) }
+        return item
+    }
+
+    private func lightReason(_ glyph: String, store: Store) -> String {
+        if scope == .forYou && store.isSaved(glyph) { return "Saved" }
+        if let c = store.card(glyph, .meaning), c.lapses > 0 { return "You've missed this one before" }
+        return store.seenLine(for: glyph)
+    }
+
+    /// A kanji for a light reel, leaning toward the ones held least well —
+    /// weaker recall, past misses, still settling, saved — and away from
+    /// the last few shown. Never the one just shown.
+    private mutating func chooseKanji(_ pool: [Kanji], store: Store, where accept: (Kanji) -> Bool) -> Kanji? {
+        let recent = Set(recentGlyphs.suffix(4))
+        let last = recentGlyphs.last
+        var weights: [(Kanji, Double)] = []
+        for k in pool where accept(k) && k.glyph != last {
+            var w = 1 + 2 * (1 - store.recall(of: k.glyph))
+            if let c = store.card(k.glyph, .meaning) {
+                if c.lapses > 0 { w += 0.5 }
+                if c.phase != .review { w += 0.6 }
+            }
+            if store.isSaved(k.glyph) { w += 0.6 }
+            if recent.contains(k.glyph) { w *= 0.05 }
+            weights.append((k, w))
+        }
+        return weighted(weights)
+    }
+
+    private mutating func weighted<T>(_ items: [(T, Double)]) -> T? {
+        let total = items.reduce(0.0) { sum, pair in sum + max(pair.1, 0) }
+        guard total > 0 else { return nil }
+        var x = rng.unit() * total
+        for (value, weight) in items {
+            x -= max(weight, 0)
+            if x <= 0 { return value }
+        }
+        return items.last?.0
+    }
+
+    private mutating func randomIndex(below count: Int) -> Int {
+        guard count > 1 else { return 0 }
+        return min(Int(rng.unit() * Double(count)), count - 1)
+    }
+
+    static func hasParts(_ k: Kanji) -> Bool { k.parts.contains { $0.glyph != k.glyph } }
+
+    // MARK: Reels
+
+    private mutating func wordReel(_ k: Kanji, store: Store) -> StudyItem {
+        var item = StudyItem(glyph: k.glyph, facet: .reading, wordIndex: randomIndex(below: k.words.count),
+                             kind: .word, graded: false)
+        item.reason = lightReason(k.glyph, store: store)
+        return item
+    }
+
+    private func guessReel(_ k: Kanji) -> StudyItem {
+        StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .guess, graded: false)
+    }
+
+    /// Recall outside the schedule: answers here never change intervals.
+    private mutating func practiceReel(_ k: Kanji) -> StudyItem {
+        let reading: Bool = !k.words.isEmpty && rng.unit() < 0.5
+        return StudyItem(glyph: k.glyph, facet: reading ? .reading : .meaning,
+                         wordIndex: randomIndex(below: k.words.count), kind: .card, graded: false)
+    }
+
+    private mutating func meaningPick(_ k: Kanji, store: Store, graded: Bool) -> StudyItem? {
+        let right = k.primaryMeaning.capitalizedFirst
+        guard !right.isEmpty else { return nil }
+        let lures = lureKanji(for: k, store: store).map { $0.primaryMeaning.capitalizedFirst }
+        guard lures.count == 2 else { return nil }
+        let arranged = arrange(right, lures)
+        var item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .pick, graded: graded)
+        item.pick = Pick(style: .meaning, prompt: "What does it mean?", subject: k.glyph,
+                         options: arranged.options, answer: arranged.answer, note: k.mnemonic)
+        return item
+    }
+
+    private mutating func kanjiPick(_ k: Kanji, store: Store) -> StudyItem? {
+        let lures = lureKanji(for: k, store: store).map(\.glyph)
+        guard lures.count == 2, !k.primaryMeaning.isEmpty else { return nil }
+        let arranged = arrange(k.glyph, lures)
+        var item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .pick, graded: false)
+        item.pick = Pick(style: .kanji, prompt: "Which kanji is it?", subject: k.primaryMeaning.capitalizedFirst,
+                         options: arranged.options, answer: arranged.answer, note: k.mnemonic)
+        return item
+    }
+
+    /// A word is said; three are written. The other two never sound the
+    /// same as the one heard.
+    private mutating func soundPick(_ k: Kanji, store: Store) -> StudyItem? {
+        guard !k.words.isEmpty else { return nil }
+        let at = randomIndex(below: k.words.count)
+        let word = k.words[at]
+        let heard = Set(word.readings.map { Kana.normalize($0) })
+        var lures: [String] = []
+        var others = store.library.kanji.filter { $0.glyph != k.glyph && !$0.words.isEmpty }
+        others.shuffle(using: &rng)
+        for other in others where lures.count < 2 {
+            let candidate = other.words[randomIndex(below: other.words.count)]
+            let sounds = Set(candidate.readings.map { Kana.normalize($0) })
+            guard candidate.word != word.word, !lures.contains(candidate.word), heard.isDisjoint(with: sounds) else {
+                continue
+            }
+            lures.append(candidate.word)
+        }
+        guard lures.count == 2 else { return nil }
+        let arranged = arrange(word.word, lures)
+        var item = StudyItem(glyph: k.glyph, facet: .reading, wordIndex: at, kind: .pick, graded: false)
+        item.pick = Pick(style: .sound, prompt: "Which word did you hear?", subject: "",
+                         options: arranged.options, answer: arranged.answer, spoken: word.primaryReading,
+                         note: "\(word.word) · \(word.primaryReading) · \(word.meaning)")
+        return item
+    }
+
+    /// The shapes that are easy to mix up, side by side: which one is it?
+    private mutating func lookalikePick(_ k: Kanji, store: Store) -> StudyItem? {
+        guard let group = store.library.confusions(for: k.glyph).first(where: { $0.glyphs.count >= 2 }) else {
+            return nil
+        }
+        var glyphs: [String] = [k.glyph] + group.glyphs.filter { $0 != k.glyph }.prefix(3)
+        glyphs.shuffle(using: &rng)
+        guard glyphs.count >= 2, let answer = glyphs.firstIndex(of: k.glyph), !k.primaryMeaning.isEmpty else {
+            return nil
+        }
+        var item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .pick, graded: false)
+        item.pick = Pick(style: .lookalike, prompt: "Which one means “\(k.primaryMeaning)”?", subject: "",
+                         options: glyphs, answer: answer, note: group.tip)
+        return item
+    }
+
+    /// Two wrong answers worth getting wrong: look-alikes first, then other
+    /// kanji of the same level, never two with the same meaning.
+    private mutating func lureKanji(for k: Kanji, store: Store) -> [Kanji] {
+        var candidates: [Kanji] = []
+        for group in store.library.confusions(for: k.glyph) {
+            for glyph in group.glyphs where glyph != k.glyph {
+                if let other = store.library.byGlyph[glyph] { candidates.append(other) }
+            }
+        }
+        var others = store.library.kanji.filter { $0.glyph != k.glyph }
+        others.shuffle(using: &rng)
+        candidates += others.filter { $0.level == k.level }
+        candidates += others.filter { $0.level != k.level }
+        var meanings: Set<String> = [k.primaryMeaning.lowercased()]
+        var chosen: [Kanji] = []
+        for other in candidates where chosen.count < 2 {
+            let meaning = other.primaryMeaning.lowercased()
+            guard !meaning.isEmpty, !meanings.contains(meaning) else { continue }
+            meanings.insert(meaning)
+            chosen.append(other)
+        }
+        return chosen
+    }
+
+    private mutating func arrange(_ right: String, _ lures: [String]) -> (options: [String], answer: Int) {
+        var options = lures
+        let at = min(Int(rng.unit() * Double(lures.count + 1)), lures.count)
+        options.insert(right, at: at)
+        return (options, at)
+    }
+
+    // MARK: Stories
+
+    /// A text as a mini-series: the one you can read most of first.
+    private mutating func startStory(store: Store) -> StudyItem? {
+        let passages = store.library.passages.filter { !$0.lines.isEmpty }
+        guard !passages.isEmpty else { return nil }
+        let unread = passages.filter { !store.data.readPassages.contains($0.id) }
+        let choice: Passage
+        if let best = unread.max(by: { store.coverage(of: $0) < store.coverage(of: $1) }) {
+            choice = best
+        } else {
+            choice = passages[randomIndex(below: passages.count)]
+        }
+        story = choice.id
+        storyLine = 0
+        lightSinceStory = 0
+        return storyNext(choice.id, store: store)
+    }
+
+    /// The next part of the story running — and after its last line, its
+    /// question.
+    private mutating func storyNext(_ id: String, store: Store) -> StudyItem? {
+        guard let passage = store.library.passages.first(where: { $0.id == id }) else {
+            story = nil
+            return nil
+        }
+        if storyLine < passage.lines.count {
+            var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .story, graded: false,
+                                 passageID: id, line: storyLine)
+            item.reason = "Part \(storyLine + 1) of \(passage.lines.count)"
+            storyLine += 1
+            return item
+        }
+        story = nil
+        guard let q = passage.question, q.options.count >= 2, q.options.indices.contains(q.answer) else {
+            return nil
+        }
+        var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .pick, graded: false, passageID: id)
+        item.pick = Pick(style: .story, prompt: q.prompt, subject: Ruby.plain(passage.title),
+                         options: q.options, answer: q.answer, note: q.explanation ?? "")
+        item.reason = "The story's question"
+        return item
+    }
+
+    // MARK: Moments and glimpses
+
+    private func pendingMoment(store: Store, queued: [StudyItem]) -> StudyItem? {
+        guard !queued.contains(where: { $0.kind == .moment }) else { return nil }
+        let day = store.todayKey
+        let known = store.knownCount
+        if let mark = [100, 75, 50, 25, 10].first(where: { known >= $0 }) {
+            let moment = Moment.known(mark)
+            if !store.hasMoment(moment.key(day: day)) { return momentReel(moment, reason: "A milestone") }
+        }
+        for passage in store.library.passages {
+            let percent = Int((store.coverage(of: passage) * 100).rounded())
+            guard let mark = [100, 75, 50].first(where: { percent >= $0 }) else { continue }
+            let moment = Moment.canRead(passage.id, mark)
+            if !store.hasMoment(moment.key(day: day)) { return momentReel(moment, reason: "A text within reach") }
+        }
+        return nil
+    }
+
+    private func momentReel(_ moment: Moment, reason: String) -> StudyItem {
+        var item = StudyItem(glyph: "", facet: .meaning, wordIndex: 0, kind: .moment, graded: false, moment: moment)
+        item.reason = reason
+        return item
+    }
+
+    /// Nothing met yet: a glimpse of what's coming — a guess at the next
+    /// kanji, or its page — ungraded (trying first helps it stick).
+    private mutating func preview(store: Store) -> StudyItem? {
+        let last = recentGlyphs.last
+        let upcoming = store.lessonQueue.prefix(4).filter { $0.glyph != last }
+        guard let k = upcoming.first(where: { FeedPlanner.hasParts($0) }) ?? upcoming.first else { return nil }
+        var item: StudyItem
+        if FeedPlanner.hasParts(k) && rng.unit() < 0.6 {
+            item = guessReel(k)
+        } else {
+            item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .teach, graded: false)
+        }
+        item.reason = "Coming up"
+        return item
+    }
+
+    // MARK: A kanji's Watch, and the pictures
+
+    /// Every reel about one kanji, in an order that tells it — its page,
+    /// a pick, its words, its parts, a sentence, look-alikes, then recall.
+    /// A finite feed, and nothing in it is graded.
+    static func watch(_ glyph: String, store: Store) -> [StudyItem] {
+        guard let k = store.library.byGlyph[glyph] else { return [] }
+        var plan = FeedPlanner(scope: .saved, seed: UInt64(truncatingIfNeeded: glyph.hashValue))
+        var items: [StudyItem] = [StudyItem(glyph: glyph, facet: .meaning, wordIndex: 0, kind: .teach, graded: false)]
+        if let pick = plan.meaningPick(k, store: store, graded: false) { items.append(pick) }
+        for at in k.words.indices.prefix(3) {
+            items.append(StudyItem(glyph: glyph, facet: .reading, wordIndex: at, kind: .word, graded: false))
+            if at == 0 && FeedPlanner.hasParts(k) { items.append(plan.guessReel(k)) }
+            if at == 1, let sound = plan.soundPick(k, store: store) { items.append(sound) }
+        }
+        if !k.sentence.isEmpty {
+            items.append(StudyItem(glyph: glyph, facet: .meaning, wordIndex: 0, kind: .context, graded: false))
+        }
+        if let look = plan.lookalikePick(k, store: store) { items.append(look) }
+        if let which = plan.kanjiPick(k, store: store) { items.append(which) }
+        items.append(StudyItem(glyph: glyph, facet: .meaning, wordIndex: 0, kind: .card, graded: false))
+        if !k.words.isEmpty {
+            items.append(StudyItem(glyph: glyph, facet: .reading, wordIndex: 0, kind: .card, graded: false))
+        }
+        return items.map { (item: StudyItem) -> StudyItem in
+            var named = item
+            if named.reason.isEmpty { named.reason = "All about " + glyph }
+            return named
+        }
+    }
+
+    /// The reel a `feed-…` scene asks to open on (see `Showcase`).
+    private mutating func showcase(_ wanted: String, store: Store) -> StudyItem? {
+        let seen = store.seenKanji
+        let rich = seen.first { $0.strokes > 3 && FeedPlanner.hasParts($0) && !$0.words.isEmpty } ?? seen.first
+        guard let k = rich else { return nil }
+        var item: StudyItem?
+        switch wanted {
+        case "meet":
+            guard let next = store.lessonQueue.first else { return nil }
+            var meet = StudyItem(glyph: next.glyph, facet: .meaning, wordIndex: 0, kind: .teach)
+            meet.reason = "New kanji · 1 of \(store.data.settings.newPerDay) today"
+            return meet
+        case "pick", "picked": item = meaningPick(k, store: store, graded: false)
+        case "which": item = kanjiPick(k, store: store)
+        case "sound": item = soundPick(k, store: store)
+        case "lookalike":
+            let library = store.library
+            guard let look = seen.first(where: { !library.confusions(for: $0.glyph).isEmpty }) else { return nil }
+            let pick = lookalikePick(look, store: store)
+            return reasoned(pick, look, store)
+        case "guess", "guessed": item = guessReel(k)
+        case "word": item = wordReel(k, store: store)
+        case "sentence": item = StudyItem(glyph: k.glyph, facet: .meaning, wordIndex: 0, kind: .context, graded: false)
+        case "story": return startStory(store: store)
+        case "done": return momentReel(.dayDone, reason: "Today's reviews and new kanji")
+        default: return nil
+        }
+        return reasoned(item, k, store)
+    }
+}
+
+extension Store {
+    /// Takes progress back to an earlier snapshot — answers, the day's
+    /// tally, the log, the moments — leaving whatever was chosen elsewhere
+    /// in the meantime (settings, saves, notes, packs, texts read) as it is.
+    func restoreProgress(_ save: SaveFile) {
+        var d = data
+        d.cards = save.cards
+        d.days = save.days
+        d.log = save.log
+        d.priority = save.priority
+        d.bestCombo = save.bestCombo
+        d.moments = save.moments
+        data = d
+    }
+
+    /// A kanji's Watch: every reel about it, in a finite feed.
+    func watchLaunch(_ glyph: String) -> SessionLaunch? {
+        let items = FeedPlanner.watch(glyph, store: self)
+        return items.isEmpty ? nil : SessionLaunch(mode: .practice, items: items)
     }
 }
 
@@ -4738,8 +5602,10 @@ final class Router: ObservableObject {
             if readPath != oldValue { settle() }
         }
     }
-    /// The study session on screen, if any (shown full-screen).
+    /// A finite feed on screen, if any — a kanji's Watch (shown full-screen).
     @Published var session: SessionLaunch? = nil
+    /// Which feed Today shows: everything, or only what's saved.
+    @Published var feedScope: FeedScope = .forYou
 
     // The bar and the menu.
 
@@ -4829,50 +5695,7 @@ final class Router: ObservableObject {
     }
 }
 
-/// What the home screen offers right now. Decided entirely by the store:
-/// reviews first (they protect what's learned), then new kanji within the
-/// daily pace, otherwise rest.
-enum HomeState {
-    case review(count: Int)
-    case learn(batch: [Kanji])
-    case rest(next: Date?, canLearnMore: Bool, passage: Passage?)
-}
-
 extension Store {
-    var homeState: HomeState {
-        let due = dueCount
-        if due > 0 { return .review(count: due) }
-        let queue = lessonQueue
-        let left = min(lessonsLeftToday, queue.count)
-        if left > 0 {
-            return .learn(batch: Array(queue.prefix(min(data.settings.batchSize, left))))
-        }
-        return .rest(next: nextDue, canLearnMore: !queue.isEmpty, passage: suggestedPassage)
-    }
-
-    func reviewLaunch() -> SessionLaunch? {
-        let items = reviewItems(limit: isBacklogged ? Store.catchUpBatch : nil)
-        guard !items.isEmpty else { return nil }
-        let withSentences = Set(library.kanji.filter { !$0.sentence.isEmpty }.map(\.glyph))
-        return SessionLaunch(mode: .review, items: items, contextGlyphs: withSentences)
-    }
-
-    func lessonLaunch(extra: Bool) -> SessionLaunch? {
-        let size = data.settings.batchSize
-        let count = extra ? size : min(size, lessonsLeftToday)
-        let batch = Array(lessonQueue.prefix(max(count, 1)))
-        guard !batch.isEmpty else { return nil }
-        // Each new kanji gets a page of its own; the quiz follows in the
-        // same feed.
-        let teach = batch.map { StudyItem(glyph: $0.glyph, facet: .meaning, wordIndex: 0, kind: .teach) }
-        return SessionLaunch(mode: .lesson, items: teach + lessonItems(for: batch), lessonGlyphs: batch.map(\.glyph))
-    }
-
-    func practiceLaunch(_ glyphs: [String]) -> SessionLaunch? {
-        let items = practiceItems(for: glyphs)
-        return items.isEmpty ? nil : SessionLaunch(mode: .practice, items: items)
-    }
-
     func isSaved(_ glyph: String) -> Bool { data.saved.contains(glyph) }
 
     func toggleSaved(_ glyph: String) {
@@ -4970,7 +5793,7 @@ struct ContentView: View {
     private var tabView: some View {
         TabView(selection: $router.tab) {
             NavigationStack(path: $router.path) {
-                HomeView()
+                FeedView()
                     .toolbar(.hidden, for: .tabBar)
                     .navigationDestination(for: Route.self) { destination($0) }
             }
@@ -5062,7 +5885,7 @@ struct ContentView_Previews: PreviewProvider {
 /// build fills in its build number and commit, so a copy built anywhere
 /// else says "local build".
 enum BuildInfo {
-    static let revision = 10
+    static let revision = 11
     static let commit = "local"
 
     static var number: String {
@@ -5096,6 +5919,16 @@ enum Showcase {
         (scene ?? "").hasSuffix("-end") ? UnitPoint.bottom : nil
     }
 
+    /// The kind of reel a `feed-…` scene asks the feed to open on:
+    /// meet, pick, picked, which, sound, lookalike, guess, guessed, word,
+    /// sentence, story, done. (`feed` and `feed-answer` open on whatever
+    /// the feed would show first; `feed-saved` on the Saved feed.)
+    static var reel: String? {
+        guard let name = scene, name.hasPrefix("feed-") else { return nil }
+        let kind = String(name.dropFirst(5))
+        return kind == "answer" || kind == "saved" ? nil : kind
+    }
+
     /// Scenes that want the menu pulled up to its full height.
     static var tall: Bool {
         let name = (scene ?? "").replacingOccurrences(of: "-end", with: "")
@@ -5117,7 +5950,7 @@ enum Showcase {
         guard file.onboarded else { return file }
         let now = Date()
         let day: TimeInterval = 86_400
-        let quiet = name == "rest" || name == "learn"
+        let quiet = name == "feed-done"
         for (index, k) in kanji.prefix(30).enumerated() {
             for facet in [Facet.meaning, Facet.reading] {
                 if facet == .reading && k.words.isEmpty { continue }
@@ -5143,9 +5976,9 @@ enum Showcase {
             }
         }
         var today = DayStat()
-        today.reviews = name == "rest" ? 34 : 18
+        today.reviews = quiet ? 34 : 18
         today.correct = today.reviews - 3
-        today.learned = name == "rest" ? file.settings.newPerDay : 0
+        today.learned = quiet ? file.settings.newPerDay : 0
         today.seconds = 260
         file.days[StudyClock(dayStartHour: file.settings.dayStartHour).key(now)] = today
         let glyphs = kanji.prefix(30).map(\.glyph)
@@ -5187,16 +6020,15 @@ enum Showcase {
                 router.translation = scene == "text-english"
             case "menu", "menu-full", "about":
                 router.menuOpen = true
-            case "study", "answer":
-                router.session = store.reviewLaunch()
-            case "lesson":
-                router.session = store.lessonLaunch(extra: true)
+            case "feed-saved":
+                router.feedScope = .saved
+            case "watch":
+                if let glyph = store.library.kanji.first(where: { store.isStarted($0.glyph) && $0.strokes > 3 })?.glyph {
+                    router.session = store.watchLaunch(glyph)
+                }
             case "recap":
-                // A session with nothing left in it opens on its last page.
-                router.session = SessionLaunch(mode: .review, items: [])
-            case "recap-lesson":
-                let learned = Array(store.lessonQueue.prefix(5).map(\.glyph))
-                router.session = SessionLaunch(mode: .lesson, items: [], lessonGlyphs: learned)
+                // A Watch with nothing left in it opens on its last page.
+                router.session = SessionLaunch(mode: .practice, items: [])
             default:
                 break
             }
@@ -5598,13 +6430,13 @@ struct NavBar: View {
     }
 
     /// A kanji's controls: save and write share a capsule; the one thing
-    /// to do next — practise it, or line it up to learn — has its own,
-    /// in the accent.
+    /// to do next — watch every reel about it, or line it up to learn —
+    /// has its own, in the accent.
     private func kanjiControls(_ glyph: String) -> some View {
         let saved: Bool = store.isSaved(glyph)
         let started: Bool = store.isStarted(glyph)
         let queued: Bool = store.data.priority.first == glyph
-        let next: String = started ? "Practice" : (queued ? "Queued" : "Learn next")
+        let next: String = started ? "Watch" : (queued ? "Queued" : "Learn next")
         return HStack(spacing: NavMetrics.gap) {
             HStack(spacing: 0) {
                 Button {
@@ -5631,7 +6463,7 @@ struct NavBar: View {
 
             Button {
                 if started {
-                    if let launch = store.practiceLaunch([glyph]) {
+                    if let launch = store.watchLaunch(glyph) {
                         Haptics.soft()
                         router.session = launch
                     }
@@ -5719,518 +6551,6 @@ struct NavBar: View {
 }
 
 // MARK: Home
-
-extension Store {
-    /// The first few kanji waiting for review, most overdue first.
-    func duePreview(limit: Int) -> [String] {
-        var seen: [String] = []
-        for card in dueCards().sorted(by: { $0.due < $1.due }) where !seen.contains(card.glyph) {
-            seen.append(card.glyph)
-            if seen.count == limit { break }
-        }
-        return seen
-    }
-}
-
-/// Today. The screen greets you, says what is waiting in one line, shows
-/// it as a small deck whose top card is written as you arrive, and offers
-/// one button. The deck also lifts under a swipe up, for anyone who'd
-/// rather not aim. The light on the paper follows the hour.
-struct HomeView: View {
-    @EnvironmentObject var store: Store
-
-    var body: some View {
-        TimelineView(.everyMinute) { context in
-            HomeScreen(state: store.homeState, preview: store.duePreview(limit: 3), now: Showcase.now ?? context.date)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-}
-
-/// The home screen's content. Gesture state lives here, so following a
-/// finger redraws only this view; what's due is worked out once, above.
-struct HomeScreen: View {
-    @EnvironmentObject var store: Store
-    @EnvironmentObject var router: Router
-    let state: HomeState
-    let preview: [String]
-    let now: Date
-    @State private var lift: CGFloat = 0
-    @State private var armed = false
-    @State private var finger: CGPoint? = nil
-    @State private var arrived = false
-    /// A finger is on the button.
-    @State private var reaching = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, Space.xl)
-                .padding(.top, Space.l)
-                // As the deck lifts under a finger the words step back,
-                // so the eye stays with the card.
-                .offset(y: min(lift, 0) * 0.1)
-                .opacity(Double(min(1, max(0.45, 1 + min(lift, 0) / 420))))
-            stage
-            actions
-                .padding(.horizontal, Space.l)
-                .padding(.bottom, NavMetrics.clearance - Space.xxs)
-                .frame(maxWidth: Metrics.actionWidth)
-                .frame(maxWidth: .infinity)
-                .scaleEffect(armed ? 1.03 : 1)
-                .animation(Motion.press, value: armed)
-                .modifier(Arrive(shown: arrived, order: 3))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            AmbientBackground(wash: homeWash)
-        }
-        .background(startKey)
-        .onAppear { arrived = true }
-    }
-
-    // MARK: Header
-
-    /// Top left, where reading starts: a greeting, then what today holds.
-    /// Top right: the day's seal.
-    private var header: some View {
-        HStack(alignment: .top, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Caption(text: dateLine, lines: 2)
-                Text(greeting)
-                    .font(.display(.largeTitle, weight: .bold))
-                    .tracking(Tracking.display)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                statusLine
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: Space.s)
-            DaySeal(progress: store.todayProgress, date: now, visible: router.session == nil)
-                .padding(.top, Space.xxs)
-        }
-        .frame(maxWidth: Metrics.readableWidth)
-        .frame(maxWidth: .infinity)
-        .modifier(Arrive(shown: arrived, order: 0))
-    }
-
-    private var hour: Int { Calendar.current.component(.hour, from: now) }
-
-    private var greeting: String {
-        switch hour {
-        case 5..<11: return "Good morning."
-        case 11..<17: return "Good afternoon."
-        default: return "Good evening."
-        }
-    }
-
-    /// The same greeting in kana — the first Japanese of the day.
-    private var kanaGreeting: String {
-        switch hour {
-        case 5..<11: return "おはよう"
-        case 11..<17: return "こんにちは"
-        default: return "こんばんは"
-        }
-    }
-
-    private var dateLine: String {
-        kanaGreeting + " · " + now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-    }
-
-    /// What today holds, as a sentence: the number in ink, the rest quiet.
-    private var statusLine: Text {
-        switch state {
-        case .review(let count):
-            let unit = count == 1 ? " card to review · " : " cards to review · "
-            return figure(count) + quiet(unit + Format.estimate(seconds: Double(count) * 8).lowercased())
-        case .learn(let batch):
-            return figure(batch.count) + quiet(" new kanji · " + Format.estimate(seconds: Double(batch.count) * 50).lowercased())
-        case .rest(let next, _, _):
-            if let next = next {
-                return Text("All done · next review \(next, format: .relative(presentation: .named))")
-                    .font(.body)
-                    .foregroundColor(Palette.ink2)
-            }
-            return quiet("Nothing left to learn — add more kanji from the menu.")
-        }
-    }
-
-    /// Body size, so the whole sentence sits on one line under the
-    /// greeting on every iPhone; the number alone is in ink.
-    private func figure(_ value: Int) -> Text {
-        Text("\(value)")
-            .font(.figure(.body, weight: .bold))
-            .foregroundColor(Palette.ink)
-    }
-
-    private func quiet(_ string: String) -> Text {
-        Text(string)
-            .font(.body)
-            .foregroundColor(Palette.ink2)
-    }
-
-    // MARK: Stage
-
-    /// Everything between the header and the button, under one touch
-    /// surface: tap the deck or swipe it up to begin.
-    private var stage: some View {
-        GeometryReader { geo in
-            centerpiece
-                .scaleEffect(fit(geo.size.height))
-                .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .background {
-            fingerGlow
-        }
-        .overlay {
-            if canStart {
-                GestureSurface(handlers: surfaceHandlers, pinches: false)
-            }
-        }
-        .modifier(Arrive(shown: arrived, order: 1))
-    }
-
-    /// The centrepiece shrinks to the room it has — a phone on its side,
-    /// or very large type in the header — instead of spilling out of it.
-    private func fit(_ height: CGFloat) -> CGFloat {
-        let wanted: CGFloat = canStart ? 330 : 190
-        return min(1, max(0.4, height / wanted))
-    }
-
-    /// The soft light under the finger, in the stage's own coordinates.
-    private var fingerGlow: some View {
-        ZStack {
-            if let finger = finger {
-                RadialGradient(colors: [Palette.glow, Palette.glow.opacity(0)],
-                               center: .center, startRadius: 0, endRadius: 220)
-                    .frame(width: 440, height: 440)
-                    .position(finger)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.35), value: finger == nil)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var centerpiece: some View {
-        switch state {
-        case .review(let count):
-            HomeDeck(glyphs: preview, lift: deckLift, armed: armed || reaching, pressed: deckPressed)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(count == 1 ? "1 card to review" : "\(count) cards to review")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { start() }
-        case .learn(let batch):
-            HomeDeck(glyphs: batch.map(\.glyph), lift: deckLift, armed: armed || reaching, pressed: deckPressed)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(batch.count == 1 ? "1 new kanji to learn" : "\(batch.count) new kanji to learn")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { start() }
-        case .rest:
-            restBlock
-        }
-    }
-
-    /// The day signed off with a seal, and what it held in one quiet line.
-    private var restBlock: some View {
-        VStack(spacing: Space.l) {
-            Hanko(glyph: "済", size: 104)
-            if let line = todayLine {
-                Text(line)
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.ink2)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    /// What today held, in one quiet line.
-    private var todayLine: String? {
-        let today = store.today
-        guard today.reviews > 0 else { return nil }
-        var parts = ["\(today.reviews) answered"]
-        if today.learned > 0 { parts.append(today.learned == 1 ? "1 new kanji" : "\(today.learned) new kanji") }
-        return parts.joined(separator: " · ") + " today"
-    }
-
-    // MARK: Actions
-
-    /// One button, in the thumb's reach, just above the bar. When the
-    /// day's work is done, a few quiet ways to keep going.
-    @ViewBuilder
-    private var actions: some View {
-        switch state {
-        case .review:
-            Button("Review") { start() }
-                .buttonStyle(PillStyle(prominent: true, onPress: reach))
-        case .learn:
-            Button("Learn") { start() }
-                .buttonStyle(PillStyle(prominent: true, onPress: reach))
-        case .rest(_, let canLearnMore, let passage):
-            restLinks(canLearnMore: canLearnMore, passage: passage)
-        }
-    }
-
-    private func restLinks(canLearnMore: Bool, passage: Passage?) -> some View {
-        VStack(spacing: Space.s) {
-            if let passage = passage {
-                Button {
-                    router.open(.passage(passage.id))
-                } label: {
-                    Label("Read “\(Ruby.plain(passage.title))”", systemImage: "text.book.closed")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PillStyle())
-            }
-            if !store.data.saved.isEmpty {
-                Button {
-                    if let launch = store.practiceLaunch(store.data.saved) { router.session = launch }
-                } label: {
-                    Label("Practice saved kanji", systemImage: "bookmark")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PillStyle())
-            }
-            if canLearnMore {
-                Button {
-                    if let launch = store.lessonLaunch(extra: true) { router.session = launch }
-                } label: {
-                    Label("Learn more today", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PillStyle())
-            }
-        }
-        // One width for all three, so their edges line up.
-        .frame(maxWidth: 280)
-        .frame(minHeight: Metrics.buttonHeight)
-    }
-
-    private var canStart: Bool {
-        switch state {
-        case .review, .learn: return true
-        case .rest: return false
-        }
-    }
-
-    private var sessionLaunch: SessionLaunch? {
-        switch state {
-        case .review: return store.reviewLaunch()
-        case .learn: return store.lessonLaunch(extra: false)
-        case .rest: return nil
-        }
-    }
-
-    private func start() {
-        guard router.session == nil, let launch = sessionLaunch else { return }
-        Haptics.soft()
-        router.session = launch
-    }
-
-    /// Tap the deck to begin, or swipe up: the deck follows the finger with
-    /// resistance and the paper lights up under it, a tick says "let go
-    /// now", and momentum counts, so a quick flick is enough.
-    private var surfaceHandlers: GestureSurface.Handlers {
-        var h = GestureSurface.Handlers()
-        h.pressChanged = { down, point in
-            finger = down ? point : nil
-        }
-        h.tap = { _ in
-            start()
-        }
-        h.panChanged = { t, point in
-            finger = point
-            if t.height <= 0 {
-                lift = Motion.rubberband(t.height, dimension: 360)
-            } else {
-                // Pushed down into the table the deck resists at once and
-                // squashes against it (rubber banding).
-                lift = Motion.rubberband(t.height, dimension: 80)
-            }
-            let ready = t.height < -110
-            if ready != armed {
-                if ready { Haptics.tick() }
-                armed = ready
-            }
-        }
-        h.panEnded = { t, v in
-            finger = nil
-            let projected = t.height + Motion.project(v.height)
-            if projected < -110 && v.height < 300 {
-                start()
-            }
-            armed = false
-            withAnimation(Motion.flick) { lift = 0 }
-        }
-        return h
-    }
-
-    /// The light on the paper. While the deck is lifted far enough to
-    /// begin, or the button is held, it already turns toward the cool
-    /// light of a session (anticipation); let go without starting and it
-    /// settles back.
-    private var homeWash: Wash {
-        guard canStart else { return .done }
-        return armed || reaching ? .focus : Wash.hour(now)
-    }
-
-    /// Holding the button lifts the top card a little toward you.
-    private var deckLift: CGFloat { lift + (reaching ? -14 : 0) }
-
-    /// A finger resting on the deck, not yet moving it.
-    private var deckPressed: Bool { finger != nil && lift == 0 }
-
-    private func reach(_ pressed: Bool) {
-        withAnimation(Motion.press) { reaching = pressed }
-    }
-
-    private var startKey: some View {
-        Button("") { start() }
-            .keyboardShortcut(.defaultAction)
-            .opacity(0)
-            .accessibilityHidden(true)
-            .disabled(!canStart)
-    }
-}
-
-/// The cards waiting, fanned a little like a deck set down on a desk. The
-/// top card is written, stroke by stroke, as you arrive — the first line
-/// of the day drawn in front of you — then rests as type. It leans with
-/// the phone; during a swipe it lifts off first and the ones beneath
-/// follow more slowly, and its edge takes the accent at the point where
-/// letting go will begin.
-struct HomeDeck: View {
-    @EnvironmentObject var store: Store
-    let glyphs: [String]
-    var lift: CGFloat = 0
-    var armed = false
-    /// A finger resting on the deck: the top card gives a little under it.
-    var pressed = false
-    @ScaledMetric(relativeTo: .largeTitle) private var baseWidth: CGFloat = 196
-    @State private var writing = false
-    @State private var written = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private struct DeckCard: Identifiable {
-        let id: Int
-        let glyph: String
-    }
-
-    private var width: CGFloat { min(baseWidth, 232) }
-    private var height: CGFloat { width * 1.32 }
-
-    /// Bottom card first, so the top card draws last.
-    private var cards: [DeckCard] {
-        let top = Array(glyphs.prefix(3))
-        var result: [DeckCard] = []
-        for index in top.indices.reversed() {
-            result.append(DeckCard(id: index, glyph: top[index]))
-        }
-        return result
-    }
-
-    var body: some View {
-        ZStack {
-            ForEach(cards) { card in
-                deckCard(card.glyph, depth: card.id)
-            }
-        }
-        .frame(width: width * 1.4, height: height * 1.12)
-        .onAppear { write(glyphs.first) }
-        .onChange(of: glyphs.first) { _, glyph in write(glyph) }
-        .accessibilityHidden(true)
-    }
-
-    /// Seconds per stroke: never slower than a hand writes, and quick
-    /// enough that a kanji of twenty strokes still arrives in a breath.
-    private static func pace(_ strokes: Int) -> Double {
-        min(StrokeOrderView.perStroke, 1.25 / Double(max(strokes, 1)))
-    }
-
-    /// Writes the top card once for each new kanji that lands there.
-    private func write(_ glyph: String?) {
-        guard !reduceMotion, let glyph = glyph, glyph != written,
-              let strokes = store.library.byGlyph[glyph]?.strokePaths.count, strokes > 0 else { return }
-        written = glyph
-        let time = HomeDeck.pace(strokes) * Double(strokes) + 0.4
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard written == glyph else { return }
-            writing = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + time) {
-                if written == glyph { writing = false }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func face(_ glyph: String, top: Bool) -> some View {
-        if top, let kanji = store.library.byGlyph[glyph], !kanji.strokePaths.isEmpty {
-            StrokeGlyph(kanji: kanji, size: width * 0.5, playing: writing, loops: false,
-                        pace: HomeDeck.pace(kanji.strokePaths.count))
-        } else {
-            Text(glyph)
-                .font(.jpFixed(width * 0.5, face: store.data.settings.face))
-                .foregroundStyle(Palette.ink)
-        }
-    }
-
-    private func deckCard(_ glyph: String, depth: Int) -> some View {
-        let d = CGFloat(depth)
-        let fan: [Double] = [0, -7, 6]
-        let shift: [CGFloat] = [0, -22, 24]
-        let follow: CGFloat = depth == 0 ? 1 : 0.45 - 0.15 * d
-        let up: CGFloat = min(lift, 0)
-        let push: CGFloat = depth == 0 ? max(lift, 0) : 0
-        let settle = Double(min(-up / 300, 1))
-        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
-        let lit: Bool = armed && depth == 0
-        // Lifted, the card's shadow softens and widens; pressed down, it
-        // tightens under it — one light, one table (solid drawing).
-        let elevation: CGFloat = depth == 0 ? max(0.45, 1.1 + min(-up, 220) / 260 - push / 90) : 0.6
-        return face(glyph, top: depth == 0)
-            .frame(width: width, height: height)
-            .background {
-                ZStack {
-                    Palette.card
-                    PaperGrain(strength: 0.7)
-                    if depth == 0 {
-                        // The top card is a square of practice paper, like
-                        // the sheet a kanji's own page opens on.
-                        GuideGrid()
-                            .padding(width * 0.13)
-                    }
-                }
-            }
-            .clipShape(shape)
-            .litEdge(shape)
-            .overlay {
-                shape.strokeBorder(Palette.accent.opacity(lit ? 0.55 : 0), lineWidth: 1.5)
-                    .animation(Motion.press, value: lit)
-                    .allowsHitTesting(false)
-            }
-            .background {
-                shape.fill(Palette.card)
-                    .elevation(elevation)
-            }
-            .modifier(DeviceTilt(enabled: depth == 0, cornerRadius: 26))
-            .scaleEffect(pressed && depth == 0 ? 0.985 : 1)
-            .animation(Motion.press, value: pressed)
-            // Pushed into the table, the top card squashes against it and
-            // keeps its volume: wider as it gets shorter.
-            .scaleEffect(x: 1 + push * 0.0012, y: 1 - push * 0.0016, anchor: .bottom)
-            .scaleEffect(1 - 0.045 * d)
-            .rotationEffect(.degrees(fan[depth] * (1 - settle * 0.6)))
-            .offset(x: shift[depth], y: d * 7 + up * follow + push * 0.35)
-    }
-}
 
 /// Kanji whose page has already written itself since the app opened. The
 /// second visit opens on the finished glyph: what is seen often should
@@ -6951,12 +7271,15 @@ struct LibraryView: View {
         let saved = store.savedKanji.filter { trimmed.isEmpty || results.contains($0) }
         if saved.isEmpty {
             ContentUnavailableView("Nothing saved yet", systemImage: "bookmark",
-                                   description: Text("Swipe left on a card while studying, or double-tap a kanji, to keep it here."))
+                                   description: Text("Swipe left on a reel, or double-tap a kanji, to keep it here."))
         } else {
             VStack(alignment: .leading, spacing: Space.xl) {
                 grid(saved)
-                Button("Practice saved") {
-                    if let launch = store.practiceLaunch(saved.map(\.glyph)) { router.session = launch }
+                Button("Watch saved") {
+                    // The Saved feed on Today: only these, endless, ungraded.
+                    router.feedScope = .saved
+                    router.path = []
+                    router.tab = .today
                 }
                 .buttonStyle(PillStyle(prominent: true))
                 .frame(maxWidth: Metrics.actionWidth)
@@ -7013,9 +7336,9 @@ struct LibraryView: View {
         }
         if store.isStarted(k.glyph) {
             Button {
-                if let launch = store.practiceLaunch([k.glyph]) { router.session = launch }
+                if let launch = store.watchLaunch(k.glyph) { router.session = launch }
             } label: {
-                Label("Practice", systemImage: "arrow.triangle.2.circlepath")
+                Label("Watch", systemImage: "play.square.stack")
             }
         } else {
             Button {
@@ -8372,6 +8695,10 @@ struct AboutView: View {
               text: "Recalling an answer strengthens memory far more than re-reading it."),
         Point(symbol: "hand.thumbsup", title: "Three honest answers",
               text: "Swiping up means you knew it. Swipe right when you didn't, or double-tap when it was effortless and the next review moves further out."),
+        Point(symbol: "infinity", title: "Endless, and safe to scroll",
+              text: "The feed never ends, but only the day's reviews and new kanji are graded. Once they're done the day's seal is pressed, and everything after it is extra: it never changes your schedule."),
+        Point(symbol: "sparkles", title: "It learns what you like",
+              text: "Seven kinds of reel take turns. The kinds you linger on, replay or save come round more often, the ones you flick past less, and kanji you hold least well turn up most."),
         Point(symbol: "text.word.spacing", title: "Readings live in words",
               text: "A kanji alone rarely has one right reading, so readings are practiced inside real words."),
         Point(symbol: "character.book.closed", title: "Meaning first, then the reading",
@@ -8385,14 +8712,15 @@ struct AboutView: View {
     ]
 
     private let gestures: [Point] = [
-        Point(symbol: "hand.tap", title: "Tap", text: "Reveal, then hear it again"),
-        Point(symbol: "arrow.up", title: "Swipe up", text: "Next (counts as known)"),
-        Point(symbol: "arrow.down", title: "Swipe down", text: "Back to the previous card"),
+        Point(symbol: "hand.tap", title: "Tap", text: "Reveal, hear it again, or pick an answer"),
+        Point(symbol: "arrow.up", title: "Swipe up", text: "Next (a review counts as known)"),
+        Point(symbol: "arrow.down", title: "Swipe down", text: "Back to the previous reel"),
         Point(symbol: "arrow.right", title: "Swipe right", text: "Forgot"),
         Point(symbol: "arrow.left", title: "Swipe left", text: "Save for later"),
-        Point(symbol: "heart", title: "Double-tap", text: "Easy — or “I know this” on a new kanji"),
+        Point(symbol: "heart", title: "Double-tap", text: "Easy — “I know this” on a new kanji, a heart on anything else"),
         Point(symbol: "hand.point.up.left", title: "Hold", text: "Stroke order and sound"),
-        Point(symbol: "xmark.circle", title: "Tap ✕ or pinch", text: "Close")
+        Point(symbol: "character.book.closed", title: "Tap the kanji below a reel", text: "Its page"),
+        Point(symbol: "xmark.circle", title: "Tap ✕ or pinch", text: "Close a Watch")
     ]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -8753,7 +9081,7 @@ struct OnboardingView: View {
                     .font(.display(.largeTitle, weight: .bold))
                     .tracking(Tracking.display)
                     .foregroundStyle(Palette.ink)
-                Text("Kanji, one quiet step at a time.")
+                Text("Kanji, one swipe at a time.")
                     .font(.title3)
                     .foregroundStyle(Palette.ink2)
                     .multilineTextAlignment(.center)
@@ -8787,7 +9115,7 @@ struct OnboardingView: View {
         VStack(spacing: Space.xxl) {
             Spacer()
             headline("Your hands already know how",
-                     body: "No buttons. The card is the control.",
+                     body: "No buttons. Swipe through it like any feed.",
                      position: position)
             GestureList(presence: presence(position), active: page == 2)
                 .frame(maxWidth: 400)
@@ -8943,7 +9271,7 @@ struct GestureList: View {
 
     private let rows: [Row] = [
         Row(id: 0, symbol: "hand.tap.fill", gesture: "Tap", action: "Reveal the answer"),
-        Row(id: 1, symbol: "arrow.up", gesture: "Swipe up", action: "Next card"),
+        Row(id: 1, symbol: "arrow.up", gesture: "Swipe up", action: "Next"),
         Row(id: 2, symbol: "arrow.right", gesture: "Swipe right", action: "Forgot"),
         Row(id: 3, symbol: "arrow.left", gesture: "Swipe left", action: "Save for later"),
         Row(id: 4, symbol: "heart.fill", gesture: "Double-tap", action: "Easy"),
@@ -9572,32 +9900,52 @@ extension AnyTransition {
 
 // MARK: Feed
 
-/// Where the cards sit: inset from the screen's edges, below the close
-/// button and progress line, with room underneath for the deck to peek out.
-struct StackGeometry {
-    let size: CGSize
-    let insets: EdgeInsets
-
-    static let margin: CGFloat = 12
-    /// How far each card below shows beneath the one above it.
-    static let peek: CGFloat = 10
-
-    var cardWidth: CGFloat { min(size.width - 2 * StackGeometry.margin, 600) }
-    var top: CGFloat { insets.top + 58 }
-    var bottom: CGFloat { max(insets.bottom, 12) + 30 }
-    var cardHeight: CGFloat { max(size.height - top - bottom, 240) }
-    var cardSize: CGSize { CGSize(width: cardWidth, height: cardHeight) }
-    var cornerRadius: CGFloat { size.width > 700 ? 28 : 30 }
+/// How a feed is shown: at home on Today, under the bar and endless; or
+/// as a finite run in a full-screen cover, with a close button and a
+/// progress line (a kanji's Watch).
+enum FeedStyle: Hashable {
+    case home, cover
 }
 
-/// The study feed as a deck of cards. The card on top is the one in hand;
-/// the next two peek out beneath it. Swipe up and the top card lifts away
-/// while the deck rises to meet your finger; swipe down and the previous
-/// card drops back on top as the deck settles under it. Momentum decides
-/// the outcome, and every turn finishes at the speed of the flick.
+/// Where a reel's content may sit on a full-bleed page: below the status
+/// bar and the top row, above the caption and — at home — the floating bar.
+struct ReelFrame {
+    let size: CGSize
+    let insets: EdgeInsets
+    let style: FeedStyle
+
+    /// The caption block's height: what the reel is, why it's here, and
+    /// the way into its kanji.
+    static let caption: CGFloat = 84
+
+    /// Where the top row sits.
+    var topRow: CGFloat { insets.top + 6 }
+    /// Where content may begin.
+    var top: CGFloat { insets.top + 62 }
+    /// Room kept free at the bottom of the page.
+    var bottom: CGFloat {
+        switch style {
+        case .home: return max(insets.bottom - 14, 10) + NavMetrics.height + 14
+        case .cover: return max(insets.bottom, 12) + 14
+        }
+    }
+    /// The reading column: never wider than a comfortable line.
+    var column: CGFloat { min(max(size.width - 2 * Space.xl, 200), 440) }
+    /// Where the column begins, so the caption lines up with the content.
+    var leading: CGFloat { max((size.width - column) / 2, Space.xl) }
+    /// The height left for a reel's content.
+    var room: CGFloat { max(size.height - top - bottom - ReelFrame.caption, 220) }
+}
+
+/// A feed of reels, edge to edge. The reel in view lifts away under a
+/// swipe up and the next one, already waiting beneath it, grows to fill
+/// the screen; a swipe down drops the previous reel back over it. Momentum
+/// decides the outcome, and every turn finishes at the speed of the flick.
 struct ReelsFeed: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
     @ObservedObject var model: SessionModel
+    var style: FeedStyle = .cover
     let onClose: (Bool) -> Void
     @State private var dragY: CGFloat = 0
     @State private var pinch: CGFloat = 1
@@ -9605,64 +9953,56 @@ struct ReelsFeed: View {
     @State private var touch = FeedTouch()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Pulling the first card down closes the session.
-    private var pullingToClose: Bool { dragY > 0 && model.previousItem == nil }
+    /// Pulling the first reel of a Watch down closes it.
+    private var pullingToClose: Bool { style == .cover && dragY > 0 && model.previousItem == nil }
     private var pinching: Bool { pinch < 1 || vanishing }
     private var closing: Bool { pullingToClose || pinching }
 
-    /// The safe area is read by a reader that respects it; the deck is laid
+    /// The safe area is read by a reader that respects it; the feed is laid
     /// out edge to edge inside. (A reader that itself ignores the safe area
-    /// reports none on iOS 26, which put the ✕ and the progress line under
-    /// the status bar.)
+    /// reports none on iOS 26.)
     var body: some View {
         GeometryReader { safe in
             let insets: EdgeInsets = safe.safeAreaInsets
             GeometryReader { geo in
-                deck(StackGeometry(size: geo.size, insets: insets))
+                feed(ReelFrame(size: geo.size, insets: insets, style: style))
             }
             .ignoresSafeArea(.container)
         }
         .background(escapeKey)
-        .accessibilityAction(.escape) { onClose(true) }
+        .accessibilityAction(.escape) {
+            if style == .cover { onClose(true) }
+        }
+        .onChange(of: model.current?.id) { _, _ in
+            // Reading on, the bar steps back, as it does on a scrolling page.
+            if style == .home && model.canUndo { router.scrolled(down: true) }
+        }
     }
 
-    private func deck(_ g: StackGeometry) -> some View {
-        let travel = min(abs(dragY) / max(g.size.height, 1), 1)
-        let returning = dragY > 0 && model.previousItem != nil
+    private func feed(_ f: ReelFrame) -> some View {
+        let height: CGFloat = max(f.size.height, 1)
+        let travel: CGFloat = min(abs(dragY) / height, 1)
+        let lifting: Bool = dragY < 0
+        let returning: Bool = dragY > 0 && model.previousItem != nil
         return ZStack(alignment: .top) {
             backdrop(travel: travel)
-            if let fourth = model.fourth {
-                stacked(fourth, g: g, slot: slot(3, travel: travel, returning: returning), travel: travel)
-            }
-            if let third = model.afterNext {
-                stacked(third, g: g, slot: slot(2, travel: travel, returning: returning), travel: travel)
-            }
             if let next = model.upcoming {
-                stacked(next, g: g, slot: slot(1, travel: travel, returning: returning), travel: travel)
+                beneath(next, f: f, uncovered: lifting ? travel : 0)
             }
             if let item = model.current {
-                live(item, g: g, travel: travel, returning: returning)
+                live(item, f: f, travel: travel, returning: returning)
             }
             if returning, let previous = model.previousItem {
-                incoming(previous, g: g, travel: travel)
+                incoming(previous, f: f, travel: travel)
             }
             if model.current != nil {
-                GestureSurface(handlers: forwarding)
-                    .frame(width: g.cardWidth, height: g.cardHeight)
-                    .offset(y: g.top)
+                GestureSurface(handlers: forwarding, pinches: style == .cover)
+                    .frame(width: f.size.width, height: f.size.height)
                     .accessibilityHidden(true)
             }
-            topBar(g)
+            topRow(f)
         }
-        .frame(width: g.size.width, height: g.size.height)
-    }
-
-    /// A card's place in the deck: 0 on top, 1 and 2 peeking out beneath,
-    /// 3 hidden and ready to fade in.
-    private func slot(_ base: CGFloat, travel: CGFloat, returning: Bool) -> CGFloat {
-        if dragY < 0 { return base - travel }
-        if returning { return base + travel }
-        return base
+        .frame(width: f.size.width, height: f.size.height)
     }
 
     /// How far a closing gesture has gone, from 0 to 1.
@@ -9672,82 +10012,95 @@ struct ReelsFeed: View {
         return pullingToClose ? travel : 0
     }
 
-    /// The paper fades as a card is pulled away, uncovering what's beneath —
-    /// the way a photo's background fades as you pull it down to close it.
+    /// The paper under the feed fades as a Watch is pulled away, uncovering
+    /// what's beneath — as a photo's background fades when it's pulled down.
     private func backdrop(travel: CGFloat) -> some View {
-        let shut = closeAmount(travel)
+        let shut: CGFloat = closeAmount(travel)
         let paper: Double = Double(1 - min(shut * 2.5, 1))
         return ZStack {
             Color.black.opacity(Double(0.22 * (1 - shut)) * (1 - paper))
-            AmbientBackground(wash: .focus)
-                .opacity(paper)
+            Palette.paper.opacity(paper)
         }
         .ignoresSafeArea()
     }
 
-    private func stacked(_ item: StudyItem, g: StackGeometry, slot: CGFloat, travel: CGFloat) -> some View {
-        let s = max(slot, 0)
-        let scale: CGFloat = 1 - 0.045 * s
-        let lift: CGFloat = StackGeometry.peek * s
-        let shade: Double = Double(min(s, 2)) * 0.04
-        let beyond: Double = s > 2 ? Double(max(0, 3 - s)) : 1
-        let shut: Double = Double(1 - closeAmount(travel))
-        return ReelPage(model: model, item: item, live: false, dragY: .constant(0), pageSize: g.cardSize,
-                        cornerRadius: g.cornerRadius, travel: g.size.height, frozen: true,
+    /// The next reel waits under this one, a little smaller and in shadow,
+    /// and grows to full size as it is uncovered.
+    private func beneath(_ item: StudyItem, f: ReelFrame, uncovered: CGFloat) -> some View {
+        let scale: CGFloat = 0.94 + 0.06 * uncovered
+        let dim: Double = Double(0.28 * (1 - uncovered))
+        let radius: CGFloat = 40 * (1 - uncovered)
+        let shut: Double = Double(1 - closeAmount(0))
+        return ReelPage(model: model, item: item, live: false, dragY: .constant(0), area: f, frozen: true,
                         onClose: { _ in }, onPinch: { _, _ in })
             .overlay {
-                RoundedRectangle(cornerRadius: g.cornerRadius, style: .continuous)
-                    .fill(Color.black.opacity(shade))
+                Color.black.opacity(dim)
                     .allowsHitTesting(false)
             }
-            .scaleEffect(scale, anchor: .bottom)
-            .offset(y: g.top + lift)
-            .opacity(beyond * shut)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .scaleEffect(scale)
+            .opacity(shut)
     }
 
-    private func live(_ item: StudyItem, g: StackGeometry, travel: CGFloat, returning: Bool) -> some View {
+    /// The reel in hand. Lifted, it takes the rounded corners of a sheet;
+    /// at rest it is the whole screen.
+    private func live(_ item: StudyItem, f: ReelFrame, travel: CGFloat, returning: Bool) -> some View {
+        let lifting: Bool = dragY < 0
         let recede: CGFloat = returning ? travel : 0
         let pulled: CGFloat = pullingToClose ? 1 - 0.12 * travel : 1
-        let scale: CGFloat = pinching ? pinch : (1 - 0.045 * recede) * pulled
-        let rise: CGFloat = StackGeometry.peek * recede
-        let follows = !reduceMotion && (dragY < 0 || pullingToClose)
-        let fade: Double = vanishing ? 0 : (reduceMotion && dragY < 0 ? Double(1 - travel) : 1)
-        let shade: Double = Double(recede) * 0.04
-        return ReelPage(model: model, item: item, live: true, dragY: $dragY, pageSize: g.cardSize,
-                        cornerRadius: g.cornerRadius, travel: g.size.height, frozen: pinching,
+        let scale: CGFloat = pinching ? pinch : (1 - 0.06 * recede) * pulled
+        let follows: Bool = !reduceMotion && (lifting || pullingToClose)
+        let fade: Double = vanishing ? 0 : (reduceMotion && lifting ? Double(1 - travel) : 1)
+        let moving: CGFloat = pinching ? 1 : min(travel * 5, 1)
+        let radius: CGFloat = 40 * moving
+        return ReelPage(model: model, item: item, live: true, dragY: $dragY, area: f, frozen: pinching,
                         onClose: onClose, onPinch: pinchChanged, touch: touch)
             .id(item.id)
             .overlay {
-                RoundedRectangle(cornerRadius: g.cornerRadius, style: .continuous)
-                    .fill(Color.black.opacity(shade))
+                Color.black.opacity(Double(recede) * 0.25)
                     .allowsHitTesting(false)
             }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .scaleEffect(scale, anchor: returning ? .bottom : .center)
-            .offset(y: g.top + rise + (follows ? dragY : 0))
+            .offset(y: follows ? dragY : 0)
             .opacity(fade)
     }
 
-    private func incoming(_ item: StudyItem, g: StackGeometry, travel: CGFloat) -> some View {
-        let drop: CGFloat = reduceMotion ? 0 : dragY - g.size.height
+    /// The previous reel, dropping back in from above on a swipe down.
+    private func incoming(_ item: StudyItem, f: ReelFrame, travel: CGFloat) -> some View {
+        let drop: CGFloat = reduceMotion ? 0 : dragY - f.size.height
         let fade: Double = reduceMotion ? Double(travel) : 1
-        return ReelPage(model: model, item: item, live: false, dragY: .constant(0), pageSize: g.cardSize,
-                        cornerRadius: g.cornerRadius, travel: g.size.height, frozen: true,
+        let radius: CGFloat = 40 * (1 - travel)
+        return ReelPage(model: model, item: item, live: false, dragY: .constant(0), area: f, frozen: true,
                         onClose: { _ in }, onPinch: { _, _ in })
-            .offset(y: g.top + drop)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .offset(y: drop)
             .opacity(fade)
+    }
+
+    @ViewBuilder
+    private func topRow(_ f: ReelFrame) -> some View {
+        if style == .cover {
+            coverRow(f)
+        } else {
+            FeedTopRow(model: model)
+                .frame(width: f.size.width)
+                .offset(y: f.topRow)
+        }
     }
 
     /// Close on the left, progress across the middle, where you are on the
-    /// right — or the combo, when there is one.
-    private func topBar(_ g: StackGeometry) -> some View {
+    /// right — or the run, when there is one.
+    private func coverRow(_ f: ReelFrame) -> some View {
         HStack(spacing: Space.m) {
             closeButton
             progressLine
             trailingStatus
                 .frame(minWidth: 52, alignment: .trailing)
         }
-        .frame(width: g.cardWidth)
-        .offset(y: g.insets.top + 6)
+        .frame(width: f.column + 2 * Space.s)
+        .frame(width: f.size.width)
+        .offset(y: f.topRow)
         .opacity(closing ? 0 : 1)
         .animation(.easeOut(duration: 0.15), value: closing)
     }
@@ -9769,8 +10122,8 @@ struct ReelsFeed: View {
         .keyboardShortcut(.cancelAction)
     }
 
-    /// The session as a line of ink being written: what's done is dry and
-    /// dark, and the tip — where the brush is now — is wet, in the accent.
+    /// The run as a line of ink being written: what's done is dry and dark,
+    /// and the tip — where the brush is now — is wet, in the accent.
     private var progressLine: some View {
         GeometryReader { geo in
             let share = CGFloat(min(max(model.progress, 0), 1))
@@ -9814,8 +10167,8 @@ struct ReelsFeed: View {
         .animation(Motion.flick, value: model.combo >= 3)
     }
 
-    /// The deck's one touch surface, passing every gesture to the card on
-    /// top. A finger landing while a card is still flying away first ends
+    /// The feed's one touch surface, passing every gesture to the reel in
+    /// view. A finger landing while a reel is still flying away first ends
     /// that turn (see `FeedTouch`).
     private var forwarding: GestureSurface.Handlers {
         let touch = self.touch
@@ -9837,10 +10190,10 @@ struct ReelsFeed: View {
         return h
     }
 
-    /// Pinching shrinks the card under the fingers, as when closing a
-    /// photo; let go small enough and it's gone.
+    /// Pinching shrinks the reel under the fingers, as when closing a
+    /// photo; let go small enough and the Watch is gone.
     private func pinchChanged(_ scale: CGFloat, ended: Bool) {
-        guard !vanishing, model.current != nil else { return }
+        guard style == .cover, !vanishing, model.current != nil else { return }
         if ended {
             if scale < 0.8 {
                 vanish()
@@ -9862,11 +10215,168 @@ struct ReelsFeed: View {
         }
     }
 
+    @ViewBuilder
     private var escapeKey: some View {
-        Button("") { onClose(true) }
-            .keyboardShortcut(.cancelAction)
-            .opacity(0)
-            .accessibilityHidden(true)
+        if style == .cover {
+            Button("") { onClose(true) }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The top of the home feed: the run of first-try answers on the left, the
+/// switch between For you and Saved in the middle, the day's ring on the
+/// right — and, the first time each day, a greeting beneath them that says
+/// what the day holds and then steps aside.
+struct FeedTopRow: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @ObservedObject var model: SessionModel
+    @State private var greeting: String? = nil
+
+    var body: some View {
+        VStack(spacing: Space.s) {
+            ZStack {
+                if !store.data.saved.isEmpty {
+                    scopeSwitch
+                }
+                HStack(alignment: .center, spacing: Space.s) {
+                    run
+                    Spacer(minLength: Space.s)
+                    DaySeal(progress: store.todayProgress, date: Showcase.now ?? Date(), size: 40)
+                }
+            }
+            .frame(height: 44)
+            .padding(.horizontal, Space.l)
+            if let greeting = greeting {
+                Text(greeting)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, Space.m)
+                    .frame(height: 32)
+                    .glassBackground(Capsule())
+                    .transition(.opacity.combined(with: .offset(y: -6)))
+                    .accessibilityAddTraits(.isStaticText)
+            }
+        }
+        .animation(Motion.settle, value: greeting == nil)
+        .onAppear(perform: greet)
+        .onChange(of: model.current?.id) { _, _ in
+            if model.canUndo && greeting != nil { greeting = nil }
+        }
+    }
+
+    private var scopeSwitch: some View {
+        let options: [SlidePill<FeedScope>.Option] = [
+            SlidePill<FeedScope>.Option(value: .forYou, title: "For you"),
+            SlidePill<FeedScope>.Option(value: .saved, title: "Saved")
+        ]
+        return SlidePill<FeedScope>(label: "Feed", options: options, selection: $router.feedScope, compact: true)
+            .fixedSize()
+    }
+
+    private var run: some View {
+        ZStack(alignment: .leading) {
+            if model.combo >= 3 {
+                ComboChip(combo: model.combo)
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+            }
+        }
+        .frame(minWidth: 40, alignment: .leading)
+        .animation(Motion.flick, value: model.combo >= 3)
+    }
+
+    /// Once per study day: hello, and what today holds.
+    private func greet() {
+        let day = store.todayKey
+        guard store.data.greetedDay != day, model.scope == .forYou else { return }
+        store.data.greetedDay = day
+        greeting = line()
+        // In the simulator's pictures it stays until the first swipe.
+        guard !Showcase.isOn else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            greeting = nil
+        }
+    }
+
+    private func line() -> String {
+        let hour = Calendar.current.component(.hour, from: Showcase.now ?? Date())
+        let hello: String
+        switch hour {
+        case 5..<11: hello = "おはよう"
+        case 11..<17: hello = "こんにちは"
+        default: hello = "こんばんは"
+        }
+        let due = store.dueCount
+        let new = store.lessonsAvailableToday
+        var parts: [String] = [hello]
+        if due > 0 { parts.append(due == 1 ? "1 to review" : "\(due) to review") }
+        if new > 0 { parts.append("\(new) new") }
+        if due == 0 && new == 0 { parts.append("all done for today") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Today: the feed. It opens on a reel, never on a menu — the day's
+/// reviews and new kanji woven between lighter reels, then an endless rest
+/// that is never graded. For you shows everything; Saved only the kanji
+/// you've kept, like Following.
+struct FeedView: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
+    @StateObject private var forYou = SessionModel(feed: .forYou)
+    @StateObject private var saved = SessionModel(feed: .saved)
+
+    private var scope: FeedScope { store.data.saved.isEmpty ? .forYou : router.feedScope }
+
+    var body: some View {
+        ZStack {
+            Palette.paper
+                .ignoresSafeArea()
+            if scope == .saved {
+                ReelsFeed(model: saved, style: .home, onClose: { _ in })
+                    .transition(.opacity)
+            } else {
+                ReelsFeed(model: forYou, style: .home, onClose: { _ in })
+                    .transition(.opacity)
+            }
+        }
+        .animation(Motion.settle, value: scope)
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { fill() }
+        .onChange(of: scope) { _, _ in fill() }
+    }
+
+    private func fill() {
+        let model: SessionModel = scope == .saved ? saved : forYou
+        model.refill(store: store)
+    }
+}
+
+/// Where the tappable parts of a reel lie — a pick's answers, the
+/// caption's way in — in the reel's own space, so the one touch surface
+/// over the feed can tell which was tapped.
+struct ReelHitKey: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+extension View {
+    /// Marks a tappable part of a reel (see `ReelHitKey`).
+    func reelHit(_ id: Int) -> some View {
+        background {
+            GeometryReader { geo in
+                Color.clear
+                    .preference(key: ReelHitKey.self, value: [id: geo.frame(in: .named("reel"))])
+            }
+        }
     }
 }
 
@@ -10017,37 +10527,53 @@ struct RibbonShape: Shape {
     }
 }
 
-/// One card of the deck. There are no buttons: the card is the control.
+/// What arrives a beat after a reel does — the English under a line, a
+/// word's meaning, a guess's answer: held back so there is a moment to try
+/// first, then rising into place out of a soft blur. It keeps its room
+/// while hidden, so nothing jumps.
+struct SecondBeat: ViewModifier {
+    let shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .blur(radius: shown || reduceMotion ? 0 : 4)
+            .offset(y: shown || reduceMotion ? 0 : 8)
+            .animation(Motion.reveal, value: shown)
+    }
+}
+
+/// One reel. There are no buttons: the reel is the control.
 ///
-///   tap          reveal · then hear it again
-///   swipe ↑      next — counted as known, unless marked Forgot or Easy
-///   swipe ↓      back to the previous card (on the first card: close)
-///   swipe →      Forgot          swipe ←   Save
-///   double-tap   Easy — or, on a new kanji, "I already know this"
-///   hold         stroke order and sound together
-///   pinch        close
+///   tap          reveal · hear it again · pick an answer
+///   swipe ↑      next — a review counts as known unless marked
+///   swipe ↓      back to the previous reel, its answer undone
+///   swipe →      Forgot, on a review         swipe ←   Save
+///   double-tap   Easy on a review, "I already know this" on a new kanji,
+///                and a heart on anything else
+///   hold         stroke order and sound
+///   pinch        close (a Watch)
 ///
-/// Laid out to be read top to bottom: what's being asked (top left), the
-/// kanji or word, then — once revealed — meaning, readings and the memory
-/// hook, each a step quieter than the last. Hardware keys and VoiceOver
-/// actions cover every gesture, and first-run hints teach them one per card.
+/// Every reel fills the screen with its own light; what it asks sits in the
+/// middle, and a caption at the bottom says what kind of reel it is, why
+/// it's here and — once nothing would be given away — the way into its
+/// kanji. Hardware keys and VoiceOver actions cover every gesture.
 struct ReelPage: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var router: Router
     @ObservedObject var model: SessionModel
     let item: StudyItem
     let live: Bool
     @Binding var dragY: CGFloat
-    /// The card's own size.
-    let pageSize: CGSize
-    let cornerRadius: CGFloat
-    /// The distance a page turn travels (the screen's height).
-    let travel: CGFloat
+    /// Where the reel's content may sit (see `ReelFrame`).
+    let area: ReelFrame
     /// True while a pinch is in progress; swipes wait.
     let frozen: Bool
     let onClose: (Bool) -> Void
     /// The pinch's scale, and whether it has ended.
     let onPinch: (CGFloat, Bool) -> Void
-    /// The deck's touch surface; given to the card on top only.
+    /// The feed's touch surface; given to the reel in view only.
     var touch: FeedTouch? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -10067,7 +10593,7 @@ struct ReelPage: View {
     @State private var saveToken = 0
     /// Where the last double-tap landed, for the heart.
     @State private var heartAt: CGPoint? = nil
-    /// Saved while this card was in hand, so its ribbon lands and swings.
+    /// Saved while this reel was in view, so its ribbon lands and swings.
     @State private var justSaved = false
     @State private var shownAt = Date()
     @State private var answerMs = 0
@@ -10077,29 +10603,61 @@ struct ReelPage: View {
     @State private var usedHint = false
     @State private var inferredMiss: MissReason? = nil
     @State private var shakes: CGFloat = 0
+    /// The answer tapped on a pick.
+    @State private var chosen: Int? = nil
+    /// The second beat has come (see `SecondBeat`).
+    @State private var late = false
+    /// Where the tappable parts of the reel lie (see `ReelHitKey`).
+    @State private var hits: [Int: CGRect] = [:]
+    /// Replayed, held, saved or loved here: the feed takes it as interest.
+    @State private var engaged = false
+    @State private var replays = 0
     @FocusState var fieldFocused: Bool
 
-    /// Sideways: how far a swipe must go to commit, and where the card stops
+    /// Sideways: how far a swipe must go to commit, and where the reel stops
     /// following 1:1.
     private static let sideThreshold: CGFloat = 76
     private static let sideLimit: CGFloat = 104
     /// Movement before a swipe is locked to an axis.
     private static let lockDistance: CGFloat = 14
+    /// The caption's way in, and a moment's own action, among the hits.
+    private static let chipHit = 100
+    private static let actionHit = 101
+
+    private enum Answer {
+        case open, right, wrong, other
+    }
 
     private var settings: AppSettings { store.data.settings }
     private var kanji: Kanji? { store.library.byGlyph[item.glyph] }
     private var isCard: Bool { item.kind == .card }
     private var typing: Bool { isCard && item.facet == .reading && settings.typeReadings }
-    private var hero: CGFloat { min(pageSize.width * 0.48, pageSize.height * 0.3, 200) }
+    private var hero: CGFloat { min(area.column * 0.5, area.room * 0.34, 210) }
     private var card: Card? { store.card(item.glyph, item.facet) }
-    private var canAdvance: Bool { !typing || verdict != nil }
-    private var isPlayable: Bool { item.facet != .reading || word != nil || !isCard }
     private var strokesShowing: Bool { holding || autoStrokes }
-    private var saved: Bool { item.kind != .context && store.isSaved(item.glyph) }
+    /// Reels about a kanji can be saved; a story or a moment can't.
+    private var canSave: Bool { kanji != nil && item.kind != .story && item.kind != .moment }
+    private var saved: Bool { canSave && store.isSaved(item.glyph) }
+
+    private var canAdvance: Bool {
+        if typing && verdict == nil { return false }
+        if item.kind == .pick && item.graded && chosen == nil { return false }
+        return true
+    }
 
     private var word: Word? {
         guard let k = kanji, !k.words.isEmpty else { return nil }
         return k.words[item.wordIndex % k.words.count]
+    }
+
+    private var passage: Passage? {
+        guard let id = item.passageID else { return nil }
+        return store.library.passages.first { $0.id == id }
+    }
+
+    private var storyLine: PassageLine? {
+        guard let p = passage, p.lines.indices.contains(item.line) else { return nil }
+        return p.lines[item.line]
     }
 
     /// The memory hook appears only when it helps: new, relearning or
@@ -10110,105 +10668,88 @@ struct ReelPage: View {
         return c.phase != .review || c.leech
     }
 
+    /// Whether everything the reel needs is there; a reel that can't be
+    /// shown is passed over, never shown blank.
+    private var isPlayable: Bool {
+        switch item.kind {
+        case .story:
+            return storyLine != nil
+        case .moment:
+            return item.moment != nil
+        case .pick:
+            guard let p = item.pick, p.options.count >= 2, p.options.indices.contains(p.answer) else { return false }
+            return p.style == .story ? passage != nil : kanji != nil
+        case .card:
+            guard kanji != nil else { return false }
+            return item.facet != .reading || word != nil
+        case .word:
+            return word != nil
+        case .context:
+            return !(kanji?.sentence.isEmpty ?? true)
+        case .guess:
+            return kanji.map { FeedPlanner.hasParts($0) } ?? false
+        case .teach:
+            return kanji != nil
+        }
+    }
+
     var body: some View {
-        if let k = kanji, isPlayable {
+        if isPlayable {
             if live {
-                livePage(k)
+                livePage
             } else {
-                pageContent(k)
+                reel
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         } else {
             Color.clear.onAppear {
-                if live { model.skipCurrent() }
+                if live { model.skipCurrent(store: store) }
             }
         }
     }
 
     // MARK: Layout
 
-    private func livePage(_ k: Kanji) -> some View {
-        // The deck's one touch surface serves whichever card is on top.
-        touch?.handlers = surfaceHandlers(k)
-        return withAccessibility(pageContent(k), k)
-            .background(hiddenKeys(k))
-            .onAppear { appear(k) }
+    private var livePage: some View {
+        // The feed's one touch surface serves whichever reel is in view.
+        touch?.handlers = surfaceHandlers
+        return withAccessibility(reel)
+            .background(hiddenKeys)
+            .onAppear(perform: appear)
     }
 
-    /// The card, with the action a sideways swipe will take waiting beneath
-    /// it, as with Mail's swipe actions.
-    private func pageContent(_ k: Kanji) -> some View {
-        let turn: Double = reduceMotion ? 0 : Double(dragX) / 60
+    /// The reel, with the action a sideways swipe will take waiting
+    /// beneath it, as with Mail's swipe actions.
+    private var reel: some View {
+        let turn: Double = reduceMotion ? 0 : Double(dragX) / 90
         return ZStack {
-            swipeActions
-            paperCard(k)
+            swipePanels
+            page
                 .offset(x: dragX)
                 .rotationEffect(.degrees(turn), anchor: .bottom)
         }
-        .frame(width: pageSize.width, height: pageSize.height)
+        .frame(width: area.size.width, height: area.size.height)
     }
 
-    /// A clean sheet: the card colour under a breath of grain, light along
-    /// its top edge, two soft shadows. State lives at its edges — the ask
-    /// top left, Forgot or Easy top right, a bookmark ribbon hanging from
-    /// the top when saved.
-    private func paperCard(_ k: Kanji) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return ZStack {
-            cardFill
-            centerColumn(k)
-                .scaleEffect(pressing && !reduceMotion ? 0.985 : 1)
-                .animation(Motion.press, value: pressing)
-        }
-        .overlay(alignment: .top) {
-            header(k)
-        }
-        .overlay(alignment: .bottom) {
-            bottomArea(k)
-        }
-        .overlay(alignment: .topTrailing) {
-            if saved {
-                BookmarkRibbon(swings: justSaved && !reduceMotion)
-                    .padding(.trailing, Space.xl)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .overlay {
+    private var page: some View {
+        ZStack(alignment: .topLeading) {
+            backdrop
+            column
+            caption
             bursts
         }
-        .frame(width: pageSize.width, height: pageSize.height)
-        .clipShape(shape)
-        .litEdge(shape)
-        .background {
-            shape.fill(Palette.card)
-                .elevation(cardLift)
-                .animation(Motion.press, value: pressing)
+        .frame(width: area.size.width, height: area.size.height)
+        .coordinateSpace(.named("reel"))
+        .onPreferenceChange(ReelHitKey.self) { value in
+            hits = value
         }
-        .animation(ribbonMotion, value: saved)
     }
 
-    /// The card lies on the page. A finger on it presses it in; pushed or
-    /// pulled away, its shadow softens and widens like a sheet lifted from
-    /// a desk (solid drawing).
-    private var cardLift: CGFloat {
-        guard live else { return 1 }
-        let moved: CGFloat = min(abs(dragX) + abs(min(dragY, 0)) * 0.5, 160)
-        if moved == 0 && pressing { return 0.7 }
-        return 1 + moved / 220
-    }
-
-    /// A ribbon being saved drops in just as the bookmark flying to it
-    /// arrives; one taken off goes at once.
-    private var ribbonMotion: Animation {
-        if reduceMotion { return .easeOut(duration: 0.2) }
-        return saved ? Animation.spring(duration: 0.4, bounce: 0.3).delay(0.3) : Motion.settle
-    }
-
-    private var cardFill: some View {
+    /// The reel's own light, tinted when a review is marked.
+    private var backdrop: some View {
         ZStack {
-            Palette.card
-            PaperGrain(strength: 0.45)
+            AmbientBackground(wash: wash, animated: live)
             if marked {
                 LinearGradient(colors: [Palette.shu.opacity(0), Palette.shu.opacity(0.09)],
                                startPoint: .top, endPoint: .bottom)
@@ -10225,44 +10766,121 @@ struct ReelPage: View {
         .allowsHitTesting(false)
     }
 
-    /// Top left: what the card asks. Top right: Forgot or Easy, once marked.
-    private func header(_ k: Kanji) -> some View {
-        HStack(alignment: .center, spacing: Space.s) {
-            Caption(text: headerLabel, color: headerTint)
-            Spacer(minLength: Space.s)
-            stateBadge
+    private var wash: Wash {
+        switch item.kind {
+        case .card: return .focus
+        case .teach: return .reel(.meet)
+        case .pick: return .reel(.pick)
+        case .guess: return .reel(.guess)
+        case .word, .context: return .reel(.say)
+        case .story: return .reel(.story)
+        case .moment: return .done
         }
-        .padding(.horizontal, Space.xl)
-        .padding(.trailing, saved ? 28 : 0)
-        .padding(.top, Space.l)
-        .animation(Motion.flick, value: marked)
-        .animation(Motion.flick, value: easy)
-        .animation(Motion.flick, value: saved)
+    }
+
+    /// The content, centred in the room between the top row and the
+    /// caption, never wider than a comfortable line.
+    private var column: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: area.top)
+            Spacer(minLength: 0)
+            content
+                .frame(width: area.column)
+                .scaleEffect(pressing && !reduceMotion ? 0.985 : 1)
+                .animation(Motion.press, value: pressing)
+            Spacer(minLength: Space.s)
+            bottomArea
+                .frame(width: area.column)
+            Color.clear
+                .frame(height: area.bottom + ReelFrame.caption + Space.s)
+        }
+        .frame(width: area.size.width, height: area.size.height)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch item.kind {
+        case .teach:
+            if let k = kanji { teachContent(k) }
+        case .card:
+            if let k = kanji { cardContent(k) }
+        case .context:
+            if let k = kanji { contextContent(k) }
+        case .word:
+            if let k = kanji, let w = word { wordContent(k, w) }
+        case .guess:
+            if let k = kanji { guessContent(k) }
+        case .pick:
+            if let p = item.pick { pickContent(p) }
+        case .story:
+            if let p = passage, let line = storyLine { storyContent(p, line) }
+        case .moment:
+            if let m = item.moment { momentContent(m) }
+        }
+    }
+
+    // MARK: Caption
+
+    /// Bottom left, where a caption sits under a video: what kind of reel
+    /// this is (and any mark on it), why it's here, and the way in.
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: Space.xxs + 2) {
+            HStack(spacing: Space.xs) {
+                Caption(text: kindLabel, color: kindTint)
+                stateBadge
+                if saved {
+                    BookmarkRibbon(swings: justSaved && !reduceMotion)
+                        .scaleEffect(0.62, anchor: .top)
+                        .frame(width: 12, height: 22, alignment: .top)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.flick, value: marked)
+            .animation(Motion.flick, value: easy)
+            .animation(ribbonMotion, value: saved)
+            if !item.reason.isEmpty {
+                Text(item.reason)
+                    .font(.footnote)
+                    .foregroundStyle(Palette.ink2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            chipSlot
+        }
+        .frame(width: area.column, height: ReelFrame.caption, alignment: .bottomLeading)
+        .padding(.leading, area.leading)
+        .frame(width: area.size.width, height: max(area.size.height - area.bottom, 0), alignment: .bottomLeading)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .allowsHitTesting(false)
     }
 
-    private var headerLabel: String {
+    private var kindLabel: String {
         switch item.kind {
-        case .teach: return "New kanji"
-        case .context: return "In context"
-        case .card: return facetLabel
+        case .card:
+            let ask: String
+            switch item.facet {
+            case .meaning: ask = "Meaning"
+            case .reading: ask = typing ? "Type the reading" : "Say the reading"
+            case .writing: ask = "Writing"
+            }
+            if !item.graded { return "Practice · " + ask }
+            return (item.check ? "Check · " : "Remember · ") + ask
+        case .teach:
+            if item.graded { return "New kanji" }
+            return model.mode == .practice ? "The kanji" : "Coming up"
+        case .pick: return item.check ? "Check" : "Quick pick"
+        case .guess: return "Guess"
+        case .word: return "Say it"
+        case .context: return "In a sentence"
+        case .story: return "Story"
+        case .moment: return "Moment"
         }
     }
 
-    private var headerTint: Color {
-        item.kind == .teach || item.check ? Palette.accent : Palette.ink2
-    }
-
-    /// What the card asks. A lesson's first retrievals are labelled as
-    /// checks, so a card about a kanji seen a moment ago makes sense.
-    private var facetLabel: String {
-        let ask: String
-        switch item.facet {
-        case .meaning: ask = "Meaning"
-        case .reading: ask = typing ? "Type the reading" : "Say the reading"
-        case .writing: ask = "Writing"
-        }
-        return item.check ? "Check · " + ask : ask
+    private var kindTint: Color {
+        (item.kind == .teach && item.graded) || item.check ? Palette.accent : Palette.ink2
     }
 
     @ViewBuilder
@@ -10284,29 +10902,78 @@ struct ReelPage: View {
         .foregroundStyle(tint)
         .lineLimit(1)
         .padding(.horizontal, 9)
-        .frame(height: 24)
+        .frame(height: 22)
         .background(tint.opacity(0.12), in: Capsule())
         .transition(.scale(scale: 0.7).combined(with: .opacity))
     }
 
-    /// The action behind the card. Pushing the card right uncovers Forgot in
-    /// vermilion; pushing it left uncovers Save in indigo. The icon grows and
-    /// the colour deepens at the point where letting go will commit.
-    private var swipeActions: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return ZStack {
+    /// The way into the reel's kanji — or its whole text — once nothing on
+    /// the reel would be given away by it.
+    @ViewBuilder
+    private var chipSlot: some View {
+        if chipShown, let title = chipTitle {
+            HStack(spacing: 6) {
+                Text(title.glyph)
+                    .font(.jp(16, bold: true, relativeTo: .subheadline))
+                    .lineLimit(1)
+                Text(title.detail)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Palette.ink3)
+            }
+            .foregroundStyle(Palette.ink)
+            .padding(.horizontal, Space.s)
+            .frame(height: 32)
+            .glassBackground(Capsule())
+            .reelHit(ReelPage.chipHit)
+            .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
+        }
+    }
+
+    private var chipTitle: (glyph: String, detail: String)? {
+        if let p = passage { return (Ruby.plain(p.title), "Read it all") }
+        guard let k = kanji else { return nil }
+        return (k.glyph, k.primaryMeaning)
+    }
+
+    private var chipShown: Bool {
+        guard area.style == .home, chipTitle != nil else { return false }
+        switch item.kind {
+        case .card: return revealed
+        case .pick: return chosen != nil
+        case .guess: return late
+        case .teach, .word, .context, .story: return true
+        case .moment: return false
+        }
+    }
+
+    /// A ribbon being saved drops in just as the bookmark flying to it
+    /// arrives; one taken off goes at once.
+    private var ribbonMotion: Animation {
+        if reduceMotion { return .easeOut(duration: 0.2) }
+        return saved ? Animation.spring(duration: 0.4, bounce: 0.3).delay(0.3) : Motion.settle
+    }
+
+    // MARK: Swipe actions and bursts
+
+    /// Pushing the reel right uncovers Forgot in vermilion; pushing it left
+    /// uncovers Save in indigo. The icon grows and the colour deepens at the
+    /// point where letting go will commit.
+    private var swipePanels: some View {
+        ZStack {
             if dragX > 0 && isCard {
                 actionPanel(symbol: marked ? "arrow.uturn.backward" : "arrow.counterclockwise",
                             title: marked ? "Undo" : "Forgot", tint: Palette.shu,
                             leading: true, amount: dragX)
             }
-            if dragX < 0 && item.kind != .context {
+            if dragX < 0 && canSave {
                 actionPanel(symbol: saved ? "bookmark.slash.fill" : "bookmark.fill",
                             title: saved ? "Unsave" : "Save", tint: Palette.accent,
                             leading: false, amount: -dragX)
             }
         }
-        .clipShape(shape)
         .accessibilityHidden(true)
     }
 
@@ -10347,47 +11014,21 @@ struct ReelPage: View {
         }
     }
 
-    /// Where the Save panel's icon sits behind the card; where the ribbon
-    /// hangs from its top edge; where a ribbon taken off falls to.
+    /// Where the Save panel's icon sits behind the reel; where the ribbon
+    /// hangs in the caption; where a ribbon taken off falls to.
     private var savePanelPoint: CGPoint {
-        CGPoint(x: pageSize.width - ReelPage.sideLimit / 2, y: pageSize.height / 2)
+        CGPoint(x: area.size.width - ReelPage.sideLimit / 2, y: area.size.height / 2)
     }
 
     private var ribbonPoint: CGPoint {
-        CGPoint(x: pageSize.width - Space.xl - 9, y: 17)
+        CGPoint(x: area.leading + 150, y: area.size.height - area.bottom - ReelFrame.caption + 14)
     }
 
     private var dropPoint: CGPoint {
-        CGPoint(x: pageSize.width - Space.xl - 60, y: pageSize.height * 0.42)
+        CGPoint(x: area.leading + 110, y: area.size.height - area.bottom + 30)
     }
 
-    /// The content column: centred, a little above the middle, never wider
-    /// than a comfortable line, never larger than the largest readable type.
-    private func centerColumn(_ k: Kanji) -> some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 64)
-            mainContent(k)
-            Spacer(minLength: 92)
-        }
-        .padding(.horizontal, Space.xl)
-        .frame(maxWidth: 380)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-    }
-
-    @ViewBuilder
-    private func mainContent(_ k: Kanji) -> some View {
-        switch item.kind {
-        case .teach:
-            teachContent(k)
-        case .context:
-            contextContent(k)
-        case .card:
-            cardContent(k)
-        }
-    }
-
-    // MARK: Cards
+    // MARK: Remember
 
     private func cardContent(_ k: Kanji) -> some View {
         VStack(spacing: Space.xl) {
@@ -10429,7 +11070,7 @@ struct ReelPage: View {
 
     /// Meaning, then readings, then — when it helps — the memory hook: each
     /// line a step quieter than the one above, and each arriving a beat
-    /// after it, so the eye is led down the card in reading order.
+    /// after it, so the eye is led down the reel in reading order.
     private func answer(_ k: Kanji) -> some View {
         VStack(spacing: Space.l) {
             RevealRule()
@@ -10506,9 +11147,9 @@ struct ReelPage: View {
         }
     }
 
-    // MARK: Lesson and context pages
+    // MARK: Meet
 
-    /// A new kanji on one card. The layout steps down — fewer words, no
+    /// A new kanji on one reel. The layout steps down — fewer words, no
     /// sentence — until it fits, so nothing ever needs scrolling.
     private func teachContent(_ k: Kanji) -> some View {
         ViewThatFits(in: .vertical) {
@@ -10516,7 +11157,7 @@ struct ReelPage: View {
             teachLayout(k, words: 2, sentence: false)
             teachLayout(k, words: 0, sentence: false)
         }
-        .frame(maxHeight: max(pageSize.height - 156, 200))
+        .frame(maxHeight: area.room)
     }
 
     private func teachLayout(_ k: Kanji, words: Int, sentence: Bool) -> some View {
@@ -10598,23 +11239,484 @@ struct ReelPage: View {
         }
     }
 
+    // MARK: Say it
+
     private func contextContent(_ k: Kanji) -> some View {
         VStack(spacing: Space.l) {
-            RubyText(markup: k.sentence, size: 22, highlight: k.glyph)
+            RubyText(markup: k.sentence, size: 24, highlight: k.glyph)
             Text(k.translation)
                 .font(.callout)
                 .foregroundStyle(Palette.ink2)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(SecondBeat(shown: late))
         }
+    }
+
+    /// A word, heard as it's seen: the reading above it, its kanji in the
+    /// accent; the meaning — and any note on how the kanji sounds in
+    /// words — a beat later.
+    private func wordContent(_ k: Kanji, _ w: Word) -> some View {
+        VStack(spacing: Space.m) {
+            Text(w.readings.joined(separator: " / "))
+                .font(.jp(20, relativeTo: .title3))
+                .foregroundStyle(Palette.ink2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            jpText(w.word, highlight: k.glyph, size: min(hero * 0.62, 88), face: settings.face)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            VStack(spacing: Space.xs) {
+                Text(w.meaning.capitalizedFirst)
+                    .font(.display(.title2, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                if let usage = k.usage, !usage.isEmpty {
+                    MixedText(usage, style: .footnote)
+                        .foregroundStyle(Palette.ink2)
+                        .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Space.xs)
+                }
+            }
+            .modifier(SecondBeat(shown: late))
+        }
+    }
+
+    // MARK: Guess
+
+    /// Its parts, then a question mark; after a beat (or a tap) the kanji
+    /// they make writes itself in its place, and what it means arrives.
+    private func guessContent(_ k: Kanji) -> some View {
+        let parts: [Part] = Array(k.parts.filter { $0.glyph != k.glyph }.prefix(3))
+        let side: CGFloat = hero * 0.72
+        return VStack(spacing: Space.l) {
+            HStack(alignment: .top, spacing: Space.s) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { pair in
+                    if pair.offset > 0 {
+                        Text("+")
+                            .font(.title2.weight(.light))
+                            .foregroundStyle(Palette.ink3)
+                            .frame(height: 76)
+                    }
+                    partTile(pair.element)
+                }
+            }
+            Image(systemName: "arrow.down")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Palette.ink3)
+            ZStack {
+                if late {
+                    StrokeGlyph(kanji: k, size: side, playing: strokesShowing, loops: holding)
+                        .transition(.blurFade)
+                } else {
+                    Text("?")
+                        .font(.display(.largeTitle, weight: .bold))
+                        .foregroundStyle(Palette.ink3)
+                        .frame(width: side, height: side)
+                        .well(radius: Radius.card)
+                        .transition(.blurFade)
+                }
+            }
+            .frame(height: side * 1.1)
+            .animation(Motion.reveal, value: late)
+            VStack(spacing: Space.xs) {
+                Text(k.meaningList.capitalizedFirst)
+                    .font(.display(.title2, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                MixedText(hookText(k), style: .callout)
+                    .foregroundStyle(Palette.ink2)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .modifier(SecondBeat(shown: late))
+        }
+    }
+
+    private func partTile(_ part: Part) -> some View {
+        VStack(spacing: Space.xxs + 2) {
+            Text(part.glyph)
+                .font(.jpFixed(40, face: settings.face))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 76, height: 76)
+                .paperSheet(radius: Radius.tile, level: 0.45)
+            Text(part.meaning)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Palette.ink2)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(width: 88)
+        }
+    }
+
+    // MARK: Quick pick
+
+    private func pickContent(_ p: Pick) -> some View {
+        VStack(spacing: Space.l) {
+            pickSubject(p)
+            Text(p.prompt)
+                .font(.headline)
+                .foregroundStyle(Palette.ink2)
+                .multilineTextAlignment(.center)
+            pickOptions(p)
+            if chosen != nil && !p.note.isEmpty {
+                MixedText(p.note, style: .callout)
+                    .foregroundStyle(Palette.ink2)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .modifier(Unveil(order: 1))
+            }
+        }
+        .animation(Motion.reveal, value: chosen)
+    }
+
+    @ViewBuilder
+    private func pickSubject(_ p: Pick) -> some View {
+        switch p.style {
+        case .meaning:
+            if let k = kanji {
+                StrokeGlyph(kanji: k, size: hero * 0.78, playing: strokesShowing, loops: holding)
+            }
+        case .kanji:
+            Text(p.subject)
+                .font(.display(.largeTitle, weight: .bold))
+                .tracking(Tracking.display)
+                .foregroundStyle(Palette.ink)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+        case .sound:
+            Image(systemName: "speaker.wave.2.fill")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .symbolEffect(.bounce, value: replays)
+                .frame(width: 92, height: 92)
+                .glassBackground(Circle())
+        case .lookalike:
+            EmptyView()
+        case .story:
+            Text(p.subject)
+                .font(.jp(17, bold: true, relativeTo: .headline))
+                .foregroundStyle(Palette.ink2)
+        }
+    }
+
+    @ViewBuilder
+    private func pickOptions(_ p: Pick) -> some View {
+        if p.style == .kanji || p.style == .lookalike {
+            HStack(spacing: Space.s) {
+                ForEach(Array(p.options.enumerated()), id: \.offset) { pair in
+                    glyphOption(pair.element, index: pair.offset, pick: p)
+                }
+            }
+        } else {
+            VStack(spacing: Space.s) {
+                ForEach(Array(p.options.enumerated()), id: \.offset) { pair in
+                    textOption(pair.element, index: pair.offset, pick: p)
+                }
+            }
+            .frame(maxWidth: 360)
+        }
+    }
+
+    private func answerState(_ index: Int, _ p: Pick) -> Answer {
+        guard let chosen = chosen else { return .open }
+        if index == p.answer { return .right }
+        if index == chosen { return .wrong }
+        return .other
+    }
+
+    private func optionTint(_ state: Answer) -> Color {
+        switch state {
+        case .open, .other: return Palette.ink
+        case .right: return Palette.matcha
+        case .wrong: return Palette.shu
+        }
+    }
+
+    private func optionWash(_ state: Answer) -> Color {
+        switch state {
+        case .right: return Palette.matcha.opacity(0.12)
+        case .wrong: return Palette.shu.opacity(0.1)
+        case .open, .other: return Color.clear
+        }
+    }
+
+    private func optionEdge(_ state: Answer) -> Color {
+        switch state {
+        case .right: return Palette.matcha.opacity(0.7)
+        case .wrong: return Palette.shu.opacity(0.7)
+        case .open, .other: return Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private func optionMark(_ state: Answer, size: CGFloat) -> some View {
+        switch state {
+        case .right:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: size, weight: .semibold))
+                .transition(.scale.combined(with: .opacity))
+        case .wrong:
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: size, weight: .semibold))
+                .transition(.scale.combined(with: .opacity))
+        case .open, .other:
+            EmptyView()
+        }
+    }
+
+    /// An answer in words: a small sheet that turns matcha when it's right
+    /// and vermilion — with a shake — when it was the wrong one tapped.
+    private func textOption(_ text: String, index: Int, pick p: Pick) -> some View {
+        let state: Answer = answerState(index, p)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        let japanese: Bool = p.style == .sound || text.contains { $0.isJapanese }
+        let lift: CGFloat = state == .open ? 0.5 : 0.25
+        let dim: Double = state == .other ? 0.45 : 1
+        let shake: CGFloat = state == .wrong ? shakes : 0
+        return HStack(spacing: Space.s) {
+            optionLabel(text, japanese: japanese)
+            Spacer(minLength: Space.xs)
+            optionMark(state, size: 20)
+        }
+        .foregroundStyle(optionTint(state))
+        .padding(.horizontal, Space.l)
+        .frame(minHeight: 54)
+        .paperSheet(radius: Radius.control, level: lift)
+        .overlay {
+            shape.fill(optionWash(state))
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            shape.strokeBorder(optionEdge(state), lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
+        .opacity(dim)
+        .modifier(Shake(animatableData: shake))
+        .reelHit(index)
+    }
+
+    @ViewBuilder
+    private func optionLabel(_ text: String, japanese: Bool) -> some View {
+        if japanese {
+            Text(text)
+                .font(.jp(22, relativeTo: .title3))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        } else {
+            Text(text)
+                .font(.body.weight(.semibold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    /// An answer that is a kanji: a square of paper with the glyph on it.
+    private func glyphOption(_ glyph: String, index: Int, pick p: Pick) -> some View {
+        let state: Answer = answerState(index, p)
+        let count: CGFloat = CGFloat(max(p.options.count, 1))
+        let side: CGFloat = min(96, (area.column - Space.s * (count - 1)) / count)
+        let shape = RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+        let lift: CGFloat = state == .open ? 0.5 : 0.25
+        let dim: Double = state == .other ? 0.45 : 1
+        let shake: CGFloat = state == .wrong ? shakes : 0
+        return Text(glyph)
+            .font(.jpFixed(side * 0.56, face: settings.face))
+            .foregroundStyle(optionTint(state))
+            .frame(width: side, height: side)
+            .paperSheet(radius: Radius.tile, level: lift)
+            .overlay {
+                shape.fill(optionWash(state))
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                shape.strokeBorder(optionEdge(state), lineWidth: 1.5)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topTrailing) {
+                optionMark(state, size: 16)
+                    .foregroundStyle(optionTint(state))
+                    .padding(5)
+            }
+            .opacity(dim)
+            .modifier(Shake(animatableData: shake))
+            .reelHit(index)
+    }
+
+    // MARK: Story
+
+    /// One line of a text: who says it, the line with furigana over the
+    /// kanji not learned yet, spoken as it arrives; the English a beat later.
+    private func storyContent(_ p: Passage, _ line: PassageLine) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.xs) {
+                Text(Ruby.plain(p.title))
+                    .font(.jp(15, bold: true, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                Text(p.titleEN)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.ink2)
+                    .lineLimit(1)
+            }
+            if let speaker = line.speaker, !speaker.isEmpty {
+                Text(speakerName(speaker))
+                    .font(.jp(14, bold: true, relativeTo: .footnote))
+                    .foregroundStyle(Palette.accent)
+                    .lineLimit(1)
+                    .padding(.horizontal, Space.s)
+                    .frame(height: 26)
+                    .background(Palette.accent.opacity(0.1), in: Capsule())
+            }
+            RubyText(markup: line.jp, size: 26)
+            Text(line.en)
+                .font(.callout)
+                .foregroundStyle(Palette.ink2)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(SecondBeat(shown: late))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A speaker's name with its reading beside it: 店員 てんいん.
+    private func speakerName(_ markup: String) -> String {
+        let plain = Ruby.plain(markup)
+        let spoken = Ruby.spoken(markup)
+        return plain == spoken ? plain : plain + "  " + spoken
+    }
+
+    // MARK: Moments
+
+    @ViewBuilder
+    private func momentContent(_ m: Moment) -> some View {
+        switch m {
+        case .dayDone:
+            dayDoneMoment
+        case .best(let n):
+            bestMoment(n)
+        case .known:
+            knownMoment
+        case .canRead(let id, let percent):
+            readMoment(id, percent: percent)
+        }
+    }
+
+    /// The day signed off: the seal pressed, what the day held, and the
+    /// promise that everything from here on is extra.
+    private var dayDoneMoment: some View {
+        VStack(spacing: Space.l) {
+            Hanko(glyph: "済", size: 104)
+            Text("Today's done")
+                .font(.display(.largeTitle, weight: .bold))
+                .tracking(Tracking.display)
+                .foregroundStyle(Palette.ink)
+            if let line = todayLine {
+                Text(line)
+                    .font(.subheadline.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.ink2)
+            }
+            Text("From here on, everything is extra — nothing you do changes your schedule.")
+                .font(.callout)
+                .foregroundStyle(Palette.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+                .modifier(SecondBeat(shown: late))
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private var todayLine: String? {
+        let today = store.today
+        guard today.reviews > 0 else { return nil }
+        var parts = ["\(today.reviews) answered"]
+        if today.learned > 0 { parts.append(today.learned == 1 ? "1 new kanji" : "\(today.learned) new kanji") }
+        return parts.joined(separator: " · ") + " today"
+    }
+
+    private func bestMoment(_ n: Int) -> some View {
+        VStack(spacing: Space.l) {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 72, weight: .semibold))
+                .foregroundStyle(Palette.matcha)
+                .symbolEffect(.bounce, value: late)
+            Text("\(n) in a row")
+                .font(.display(.largeTitle, weight: .bold))
+                .tracking(Tracking.display)
+                .foregroundStyle(Palette.ink)
+            Text("Your best run yet — and it's still counting.")
+                .font(.callout)
+                .foregroundStyle(Palette.ink2)
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private var knownMoment: some View {
+        let glyphs: [String] = store.library.kanji.filter { store.isKnown($0.glyph) }.prefix(30).map(\.glyph)
+        let columns: [GridItem] = Array(repeating: GridItem(.fixed(44), spacing: 6), count: 6)
+        return VStack(spacing: Space.l) {
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(Array(glyphs.enumerated()), id: \.offset) { pair in
+                    Text(pair.element)
+                        .font(.jpFixed(24, face: settings.face))
+                        .foregroundStyle(Palette.ink)
+                        .frame(width: 44, height: 44)
+                        .paperSheet(radius: 10, level: 0.35)
+                        .modifier(Cascade(shown: late, index: pair.offset))
+                }
+            }
+            Text("\(store.knownCount) kanji you can read")
+                .font(.display(.title, weight: .bold))
+                .foregroundStyle(Palette.ink)
+            Text("Each one now holds for days without help.")
+                .font(.callout)
+                .foregroundStyle(Palette.ink2)
+        }
+        .multilineTextAlignment(.center)
+    }
+
+    private func readMoment(_ id: String, percent: Int) -> some View {
+        let title: String = store.library.passages.first { $0.id == id }.map { Ruby.plain($0.title) } ?? ""
+        return VStack(spacing: Space.l) {
+            Image(systemName: "text.book.closed")
+                .font(.system(size: 52, weight: .regular))
+                .foregroundStyle(Palette.accent)
+            Text(title)
+                .font(.jp(34, bold: true, relativeTo: .largeTitle))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+            Text("You can read \(percent)% of its kanji now.")
+                .font(.body)
+                .foregroundStyle(Palette.ink2)
+            if area.style == .home {
+                Text("Read it")
+                    .font(.headline)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, Space.xl)
+                    .frame(height: 46)
+                    .glassBackground(Capsule(), interactive: true)
+                    .reelHit(ReelPage.actionHit)
+            }
+        }
+        .multilineTextAlignment(.center)
     }
 
     // MARK: Bottom: typing and first-run hints
 
-    private func bottomArea(_ k: Kanji) -> some View {
+    private var typingKanji: Kanji? { typing && verdict == nil ? kanji : nil }
+
+    private var bottomArea: some View {
         VStack(spacing: Space.m) {
-            if typing && verdict == nil {
+            if let k = typingKanji {
                 typedField(k)
             }
             if let tip = coachTip {
@@ -10622,29 +11724,27 @@ struct ReelPage: View {
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, Space.xl)
-        .padding(.bottom, Space.xl)
     }
 
-    /// One gesture is taught per card for the first five cards, then the
-    /// hints are gone for good.
+    /// One gesture is taught per review for the first five, then the hints
+    /// are gone for good.
     private var coachTip: String? {
         let step = settings.coachStep
         switch item.kind {
         case .teach:
-            return step == 0 ? "Swipe up for next · double-tap if you already know it" : nil
-        case .context:
-            return step < 5 ? "Swipe up to continue" : nil
+            return step == 0 && item.graded ? "Swipe up for next · double-tap if you already know it" : nil
         case .card:
             if !revealed { return step == 0 && !typing ? "Tap to reveal" : nil }
             switch step {
             case 0: return "Swipe up for next"
             case 1: return "Forgot it? Swipe right"
             case 2: return "Knew it instantly? Double-tap"
-            case 3: return "Swipe left to save · hold for strokes and sound"
-            case 4: return "Tap ✕ or pinch to close"
+            case 3: return "Swipe left to save"
+            case 4: return "Hold for strokes and sound"
             default: return nil
             }
+        default:
+            return nil
         }
     }
 
@@ -10710,30 +11810,30 @@ struct ReelPage: View {
 
     // MARK: Gestures
 
-    /// What each gesture means on this card (see GestureSurface for how
+    /// What each gesture means on this reel (see GestureSurface for how
     /// they're told apart).
-    private func surfaceHandlers(_ k: Kanji) -> GestureSurface.Handlers {
+    private var surfaceHandlers: GestureSurface.Handlers {
         var h = GestureSurface.Handlers()
         h.pressChanged = { down, _ in
             pressing = down
         }
-        h.tap = { _ in
-            tap(k)
+        h.tap = { point in
+            tap(point)
         }
         h.doubleTap = { point in
-            doubleTap(k, at: point)
+            doubleTap(point)
         }
         h.holdBegan = {
-            startHold(k)
+            startHold()
         }
         h.holdEnded = {
             endHold()
         }
         h.panChanged = { t, _ in
-            dragChanged(t, k)
+            dragChanged(t)
         }
         h.panEnded = { t, v in
-            dragEnded(t, velocity: v, k)
+            dragEnded(t, velocity: v)
         }
         h.pinchChanged = { scale in
             onPinch(scale, false)
@@ -10747,21 +11847,21 @@ struct ReelPage: View {
     /// The swipe locks to an axis once it has travelled a little, judged by
     /// its direction at that moment — so a thumb's natural arc at the start
     /// of a sideways swipe doesn't turn it into a vertical one.
-    private func dragChanged(_ t: CGSize, _ k: Kanji) {
+    private func dragChanged(_ t: CGSize) {
         guard !leaving, !holding, !frozen else { return }
         if axis == nil {
             guard hypot(t.width, t.height) >= ReelPage.lockDistance else { return }
             axis = abs(t.width) > abs(t.height) ? .horizontal : .vertical
         }
         if axis == .vertical {
-            let up = t.height < 0
-            let allowed = !up || canAdvance
-            dragY = allowed ? t.height : Motion.rubberband(t.height, dimension: travel)
-            if up && allowed && isCard && !revealed && t.height < -24 {
+            let up: Bool = t.height < 0
+            let allowed: Bool = up ? canAdvance : (model.canUndo || area.style == .cover)
+            dragY = allowed ? t.height : Motion.rubberband(t.height, dimension: area.size.height)
+            if up && allowed && isCard && !revealed && t.height < -24, let k = kanji {
                 reveal(k)
             }
         } else {
-            let allowed = t.width < 0 ? item.kind != .context : isCard
+            let allowed: Bool = t.width < 0 ? canSave : isCard
             dragX = sideOffset(t.width, allowed: allowed)
             updateArmed(allowed && abs(t.width) > ReelPage.sideThreshold)
         }
@@ -10770,10 +11870,10 @@ struct ReelPage: View {
     /// 1:1 until just past the commit point, then rubber-banded; a direction
     /// with no action resists from the start.
     private func sideOffset(_ x: CGFloat, allowed: Bool) -> CGFloat {
-        guard allowed else { return Motion.rubberband(x, dimension: pageSize.width * 0.3) }
+        guard allowed else { return Motion.rubberband(x, dimension: area.size.width * 0.3) }
         let limit = ReelPage.sideLimit
         guard abs(x) > limit else { return x }
-        let extra = Motion.rubberband(abs(x) - limit, dimension: pageSize.width * 0.5)
+        let extra = Motion.rubberband(abs(x) - limit, dimension: area.size.width * 0.5)
         return x < 0 ? -(limit + extra) : limit + extra
     }
 
@@ -10784,7 +11884,7 @@ struct ReelPage: View {
         armed = value
     }
 
-    private func dragEnded(_ t: CGSize, velocity: CGSize, _ k: Kanji) {
+    private func dragEnded(_ t: CGSize, velocity: CGSize) {
         guard !leaving else { return }
         let locked = axis
         axis = nil
@@ -10798,17 +11898,16 @@ struct ReelPage: View {
             return
         }
         if locked == .vertical {
-            let projected = t.height + Motion.project(velocity.height)
-            let goesUp = projected < -travel * 0.3 && velocity.height < 250
-            let goesDown = projected > travel * 0.3 && velocity.height > -250
+            let travel: CGFloat = area.size.height
+            let projected: CGFloat = t.height + Motion.project(velocity.height)
+            let goesUp: Bool = projected < -travel * 0.3 && velocity.height < 250
+            let goesDown: Bool = projected > travel * 0.3 && velocity.height > -250
             if goesUp && canAdvance {
-                advance(k, velocity: velocity.height)
-            } else if goesDown {
-                if model.canUndo {
-                    goBack(velocity: velocity.height)
-                } else {
-                    pullAway(velocity: velocity.height)
-                }
+                advance(velocity: velocity.height)
+            } else if goesDown && model.canUndo {
+                goBack(velocity: velocity.height)
+            } else if goesDown && area.style == .cover {
+                pullAway(velocity: velocity.height)
             } else {
                 if goesUp { Haptics.rigid() }
                 withAnimation(Motion.flick) { dragY = 0 }
@@ -10816,8 +11915,8 @@ struct ReelPage: View {
         } else {
             if wasArmed {
                 if t.width < 0 {
-                    toggleSave(k)
-                } else {
+                    toggleSave()
+                } else if let k = kanji {
                     setMarked(!marked, k)
                 }
             }
@@ -10827,52 +11926,225 @@ struct ReelPage: View {
 
     // MARK: Actions
 
-    private func appear(_ k: Kanji) {
+    private func appear() {
         shownAt = Date()
-        if Showcase.scene == "answer" { reveal(k, autoplay: false) }
-        if item.kind == .teach {
-            // The first card waits for the cover to finish rising.
-            let delay = model.canUndo ? 0.2 : 0.55
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                if !leaving { playStrokes(k, deliberate: false) }
+        switch item.kind {
+        case .teach:
+            if let k = kanji {
+                // The first reel waits for the screen to settle.
+                let delay: Double = model.canUndo ? 0.2 : 0.55
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    if !leaving { playStrokes(k, deliberate: false) }
+                }
+            }
+        case .card:
+            if Showcase.scene == "feed-answer", let k = kanji { reveal(k, autoplay: false) }
+            if typing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { fieldFocused = true }
+            }
+        case .word:
+            autoSay(word?.primaryReading)
+            secondBeat(after: 1.2)
+        case .context:
+            autoSay(kanji.map { Ruby.spoken($0.sentence) })
+            secondBeat(after: 1.6)
+        case .story:
+            autoSay(storyLine.map { Ruby.spoken($0.jp) })
+            secondBeat(after: 1.8)
+        case .guess:
+            if Showcase.scene == "feed-guessed" {
+                revealGuess()
+            } else if Showcase.scene != "feed-guess" {
+                secondBeat(after: 2.4) { revealGuess() }
+            }
+        case .pick:
+            if let p = item.pick, p.style == .sound { autoSay(p.spoken) }
+            if Showcase.scene == "feed-picked", let p = item.pick {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { choose(p.answer) }
+            }
+        case .moment:
+            if let m = item.moment {
+                store.markMoment(m.key(day: store.todayKey))
+                if m != .dayDone { Haptics.success() }
+            }
+            secondBeat(after: 0.2)
+        }
+    }
+
+    /// Speech that comes by itself: ambient, so the Ring/Silent switch and
+    /// other audio are respected, and only with automatic sound on.
+    private func autoSay(_ text: String?) {
+        guard let text = text, !text.isEmpty, settings.autoSpeak else { return }
+        Speaker.shared.say(text, deliberate: false)
+    }
+
+    /// The second beat, after a moment to try first.
+    private func secondBeat(after seconds: Double, then action: (() -> Void)? = nil) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            guard !leaving, !late else { return }
+            if let action = action {
+                action()
+            } else {
+                withAnimation(Motion.reveal) { late = true }
             }
         }
-        if typing {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { fieldFocused = true }
-        }
+    }
+
+    private func revealGuess() {
+        guard !late, let k = kanji else { return }
+        withAnimation(Motion.reveal) { late = true }
+        Haptics.soft()
+        playStrokes(k, deliberate: false)
     }
 
     /// Space, Return and ↑: reveal first, then move on.
-    private func primary(_ k: Kanji) {
-        if isCard && !revealed {
+    private func primary() {
+        if isCard && !revealed, let k = kanji {
             if typing { fieldFocused = true } else { reveal(k) }
+        } else if item.kind == .guess && !late {
+            revealGuess()
+        } else if (item.kind == .context || item.kind == .story || item.kind == .word) && !late {
+            withAnimation(Motion.reveal) { late = true }
         } else {
-            advance(k)
+            advance()
         }
     }
 
-    private func tap(_ k: Kanji) {
+    private func tap(_ point: CGPoint) {
+        guard !leaving else { return }
+        if chipShown, let rect = hits[ReelPage.chipHit], rect.insetBy(dx: -10, dy: -10).contains(point) {
+            openChip()
+            return
+        }
+        switch item.kind {
+        case .pick:
+            if chosen == nil, let index = option(at: point) {
+                choose(index)
+            } else {
+                replay()
+            }
+        case .moment:
+            if let rect = hits[ReelPage.actionHit], rect.insetBy(dx: -10, dy: -10).contains(point) {
+                openMoment()
+            }
+        default:
+            activate()
+        }
+    }
+
+    /// A tap anywhere on the reel — or VoiceOver's activate.
+    private func activate() {
         guard !leaving else { return }
         switch item.kind {
-        case .context:
-            listen(k)
-        case .teach:
-            playStrokes(k, deliberate: true)
         case .card:
+            guard let k = kanji else { return }
             if !revealed {
                 if typing { fieldFocused = true } else { reveal(k) }
             } else {
                 listen(k)
             }
+        case .teach:
+            if let k = kanji { playStrokes(k, deliberate: true) }
+        case .guess:
+            if !late {
+                revealGuess()
+            } else if let k = kanji {
+                playStrokes(k, deliberate: true)
+            }
+        case .context, .story:
+            if late {
+                replay()
+            } else {
+                withAnimation(Motion.reveal) { late = true }
+            }
+        case .word:
+            if !late { withAnimation(Motion.reveal) { late = true } }
+            replay()
+        case .pick:
+            replay()
+        case .moment:
+            openMoment()
         }
     }
 
-    private func doubleTap(_ k: Kanji, at point: CGPoint? = nil) {
+    private func option(at point: CGPoint) -> Int? {
+        guard let p = item.pick else { return nil }
+        for index in p.options.indices {
+            if let rect = hits[index], rect.insetBy(dx: -4, dy: -4).contains(point) { return index }
+        }
+        return nil
+    }
+
+    /// An answer tapped: right turns matcha, wrong turns vermilion and
+    /// shakes while the right one shows itself. The word is heard either way.
+    private func choose(_ index: Int) {
+        guard chosen == nil, !leaving, let p = item.pick, p.options.indices.contains(index) else { return }
+        answerMs = Int(Date().timeIntervalSince(shownAt) * 1000)
+        withAnimation(Motion.flick) { chosen = index }
+        if index == p.answer {
+            Haptics.success()
+        } else {
+            Haptics.forgot()
+            withAnimation(.default) { shakes += 1 }
+        }
+        engaged = true
+        let wordy: Bool = p.style == .meaning || p.style == .kanji || p.style == .lookalike
+        if wordy, let k = kanji { speak(k, deliberate: false) }
+    }
+
+    /// Hear it again.
+    private func replay() {
+        engaged = true
+        replays += 1
+        switch item.kind {
+        case .pick:
+            if let p = item.pick, p.style == .sound {
+                Speaker.shared.say(p.spoken, deliberate: true)
+            } else if chosen != nil, let k = kanji {
+                speak(k, deliberate: true)
+            }
+        case .word:
+            if let w = word { Speaker.shared.say(w.primaryReading, deliberate: true) }
+        case .context:
+            if let k = kanji { Speaker.shared.say(Ruby.spoken(k.sentence), deliberate: true) }
+        case .story:
+            if let line = storyLine { Speaker.shared.say(Ruby.spoken(line.jp), deliberate: true) }
+        default:
+            if let k = kanji { speak(k, deliberate: true) }
+        }
+    }
+
+    /// Into the reel's kanji, or its whole text — pushed on Today, so going
+    /// back returns to this very reel.
+    private func openChip() {
+        Haptics.tap()
+        engaged = true
+        Speaker.shared.stop()
+        if let id = passage?.id {
+            router.open(.passage(id))
+        } else if let k = kanji {
+            router.open(.kanji(k.glyph))
+        }
+    }
+
+    private func openMoment() {
+        guard area.style == .home, case .canRead(let id, _)? = item.moment else { return }
+        Haptics.tap()
+        router.open(.passage(id))
+    }
+
+    private func doubleTap(_ point: CGPoint?) {
         guard !leaving else { return }
         switch item.kind {
         case .teach:
-            knowAlready(at: point)
+            if model.mode == .practice {
+                engaged = true
+                celebrate(at: point)
+            } else {
+                knowAlready(at: point)
+            }
         case .card:
+            guard let k = kanji else { return }
             if !revealed { reveal(k) }
             let nowEasy = !easy
             withAnimation(Motion.flick) {
@@ -10880,13 +12152,15 @@ struct ReelPage: View {
                 if nowEasy { marked = false }
             }
             if nowEasy { celebrate(at: point) } else { Haptics.tap() }
-        case .context:
-            listen(k)
+        default:
+            // A heart: this one is liked, and the feed takes note.
+            engaged = true
+            celebrate(at: point)
         }
     }
 
-    /// "I already know this" on a lesson card: a heart, then the kanji and
-    /// its checks dissolve away; a spaced check verifies it later.
+    /// "I already know this" on a new kanji: a heart, then the kanji and
+    /// its checks dissolve away; a spaced review verifies it later.
     private func knowAlready(at point: CGPoint? = nil) {
         leaving = true
         celebrate(at: point)
@@ -10919,11 +12193,8 @@ struct ReelPage: View {
     }
 
     private func listen(_ k: Kanji) {
-        if item.kind == .context {
-            Speaker.shared.say(Ruby.spoken(k.sentence))
-        } else {
-            speak(k, deliberate: true)
-        }
+        engaged = true
+        speak(k, deliberate: true)
     }
 
     private func speak(_ k: Kanji, deliberate: Bool) {
@@ -10933,13 +12204,21 @@ struct ReelPage: View {
     }
 
     /// Hold: the strokes draw, a soft touch marks each one, and the word is
-    /// spoken — sight, touch and sound starting on the same frame.
-    private func startHold(_ k: Kanji) {
+    /// spoken — sight, touch and sound starting on the same area.
+    private func startHold() {
         guard !leaving else { return }
-        if item.kind == .context {
-            listen(k)
+        engaged = true
+        switch item.kind {
+        case .context, .story, .moment, .word:
+            replay()
             return
+        case .pick:
+            // No hint before a pick that asks for the kanji is answered.
+            if chosen == nil && item.pick?.style != .meaning { return }
+        default:
+            break
         }
+        guard let k = kanji else { return }
         if isCard && item.facet != .meaning && !revealed { reveal(k, autoplay: false) }
         speak(k, deliberate: true)
         if !settings.coachTips { store.data.settings.coachTips = true }
@@ -10955,6 +12234,7 @@ struct ReelPage: View {
     }
 
     private func playStrokes(_ k: Kanji, deliberate: Bool) {
+        if deliberate { engaged = true }
         if deliberate || settings.autoSpeak { speak(k, deliberate: deliberate) }
         guard !k.strokePaths.isEmpty else { return }
         autoStrokes = true
@@ -10977,10 +12257,11 @@ struct ReelPage: View {
         if forgot { Haptics.forgot() } else { Haptics.tap() }
     }
 
-    private func toggleSave(_ k: Kanji) {
-        guard !leaving, item.kind != .context else { return }
+    private func toggleSave() {
+        guard !leaving, canSave, let k = kanji else { return }
         withAnimation(Motion.flick) { store.toggleSaved(k.glyph) }
         justSaved = store.isSaved(k.glyph)
+        engaged = true
         Haptics.saved()
         saveToken += 1
         let token = saveToken
@@ -10994,13 +12275,13 @@ struct ReelPage: View {
 
     // MARK: Page turns
 
-    private func advance(_ k: Kanji, velocity: CGFloat = 0) {
+    private func advance(velocity: CGFloat = 0) {
         guard !leaving, canAdvance else { return }
         leaving = true
         fieldFocused = false
         Speaker.shared.stop()
         Haptics.stop()
-        slide(to: -travel, velocity: velocity) {
+        slide(to: -area.size.height, velocity: velocity) {
             finishAdvance()
         }
     }
@@ -11011,15 +12292,15 @@ struct ReelPage: View {
         fieldFocused = false
         Speaker.shared.stop()
         Haptics.stop()
-        slide(to: travel, velocity: velocity) {
+        slide(to: area.size.height, velocity: velocity) {
             model.undo(store: store)
         }
     }
 
     /// Finishes a page turn as a spring that starts at the finger's speed
-    /// (relative to the distance left, and capped so a card released near
-    /// the edge doesn't shoot), then swaps cards in one unanimated
-    /// transaction so the card that arrived simply becomes the live one.
+    /// (relative to the distance left, and capped so a reel released near
+    /// the edge doesn't shoot), then swaps reels in one unanimated
+    /// transaction so the reel that arrived simply becomes the live one.
     private func slide(to target: CGFloat, velocity: CGFloat, then action: @escaping () -> Void) {
         let remaining = target - dragY
         let relative = remaining == 0 ? 0 : min(max(Double(velocity / remaining), 0), 6)
@@ -11032,7 +12313,7 @@ struct ReelPage: View {
                 action()
             }
         }
-        // A finger landing on the deck before the card has gone ends the
+        // A finger landing on the feed before the reel has gone ends the
         // turn there and then (see FeedTouch).
         let ticket: Int? = touch?.hold(land)
         withAnimation(Motion.page(velocity: relative)) {
@@ -11046,12 +12327,12 @@ struct ReelPage: View {
         }
     }
 
-    /// Pulling the first card down carries it off the bottom of the screen,
-    /// and the session closes behind it.
+    /// Pulling a Watch's first reel down carries it off the bottom of the
+    /// screen, and the Watch closes behind it.
     private func pullAway(velocity: CGFloat) {
         leaving = true
         fieldFocused = false
-        let target = travel
+        let target = area.size.height
         let remaining = target - dragY
         let relative = remaining <= 0 ? 0 : min(max(Double(velocity / remaining), 0), 6)
         withAnimation(Motion.page(velocity: relative)) {
@@ -11062,12 +12343,38 @@ struct ReelPage: View {
     }
 
     private func finishAdvance() {
+        noteTaste()
         switch item.kind {
         case .card:
             if settings.coachStep < 5 { store.data.settings.coachStep += 1 }
             grade(marked ? .again : (easy ? .easy : .good))
-        case .teach, .context:
+        case .pick:
+            if let index = chosen, let p = item.pick {
+                grade(index == p.answer ? .good : .again)
+            } else {
+                model.advancePage(store: store)
+            }
+        case .story:
+            if let p = passage, item.line == p.lines.count - 1 { store.markRead(p.id) }
             model.advancePage(store: store)
+        default:
+            model.advancePage(store: store)
+        }
+    }
+
+    /// What the feed learns from a light reel: flicked past in under a
+    /// second means less of this kind; lingered on, replayed, held, saved
+    /// or loved means more.
+    private func noteTaste() {
+        guard area.style == .home, !item.graded, item.kind != .moment else { return }
+        let dwell: Double = Date().timeIntervalSince(shownAt)
+        let key = item.tasteKey
+        if engaged {
+            store.nudgeTaste(key, by: 1.08)
+        } else if dwell >= 4 {
+            store.nudgeTaste(key, by: 1.04)
+        } else if dwell < 0.8 {
+            store.nudgeTaste(key, by: 0.94)
         }
     }
 
@@ -11090,25 +12397,37 @@ struct ReelPage: View {
     // MARK: Keyboard and VoiceOver
 
     /// Space or Return reveals, then moves on; ↑ next, ↓ back, → forgot,
-    /// ← save, E easy, P strokes and sound.
-    private func hiddenKeys(_ k: Kanji) -> some View {
+    /// ← save, E easy, P strokes and sound, 1–4 answer a pick.
+    private var hiddenKeys: some View {
         ZStack {
-            Button("") { primary(k) }
-                .keyboardShortcut(.space, modifiers: [])
-            Button("") { primary(k) }
-                .keyboardShortcut(.return, modifiers: [])
-            Button("") { primary(k) }
-                .keyboardShortcut(.upArrow, modifiers: [])
-            Button("") { goBack() }
-                .keyboardShortcut(.downArrow, modifiers: [])
-            Button("") { setMarked(!marked, k) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
-            Button("") { toggleSave(k) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { doubleTap(k) }
-                .keyboardShortcut("e", modifiers: [])
-            Button("") { playStrokes(k, deliberate: true) }
-                .keyboardShortcut("p", modifiers: [])
+            Group {
+                Button("") { primary() }
+                    .keyboardShortcut(.space, modifiers: [])
+                Button("") { primary() }
+                    .keyboardShortcut(.return, modifiers: [])
+                Button("") { primary() }
+                    .keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { goBack() }
+                    .keyboardShortcut(.downArrow, modifiers: [])
+                Button("") { if let k = kanji { setMarked(!marked, k) } }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                Button("") { toggleSave() }
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+            }
+            Group {
+                Button("") { doubleTap(nil) }
+                    .keyboardShortcut("e", modifiers: [])
+                Button("") { if let k = kanji { playStrokes(k, deliberate: true) } }
+                    .keyboardShortcut("p", modifiers: [])
+                Button("") { choose(0) }
+                    .keyboardShortcut("1", modifiers: [])
+                Button("") { choose(1) }
+                    .keyboardShortcut("2", modifiers: [])
+                Button("") { choose(2) }
+                    .keyboardShortcut("3", modifiers: [])
+                Button("") { choose(3) }
+                    .keyboardShortcut("4", modifiers: [])
+            }
         }
         .opacity(0)
         .accessibilityHidden(true)
@@ -11117,40 +12436,49 @@ struct ReelPage: View {
 
     private var accessibilityHintText: String {
         if isCard && !revealed { return "Reveals the answer" }
+        if item.kind == .pick && chosen == nil { return "Use the actions to answer" }
         return "Swipe up or down with one finger for actions"
     }
 
-    private var forgotActionName: String { marked ? "Clear forgot" : "Forgot" }
-    private var easyActionName: String { easy ? "Clear easy" : "Easy" }
-    private var saveActionName: String { saved ? "Remove from saved" : "Save" }
-
-    private func withAccessibility<Content: View>(_ content: Content, _ k: Kanji) -> some View {
+    private func withAccessibility<Content: View>(_ content: Content) -> some View {
         content
             .accessibilityElement(children: typing ? .contain : .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(Text(accessibilityHintText))
-            .accessibilityAction { tap(k) }
+            .accessibilityAction { activate() }
             .accessibilityActions {
-                accessibilityButtons(k)
+                accessibilityButtons
             }
     }
 
     @ViewBuilder
-    private func accessibilityButtons(_ k: Kanji) -> some View {
-        Button("Next") { advance(k) }
-        if isCard {
-            Button(forgotActionName) { setMarked(!marked, k) }
-            Button(easyActionName) { doubleTap(k) }
+    private var accessibilityButtons: some View {
+        if let p = item.pick, chosen == nil {
+            ForEach(Array(p.options.enumerated()), id: \.offset) { pair in
+                Button("Answer: " + pair.element) { choose(pair.offset) }
+            }
         }
-        if item.kind == .teach {
-            Button("I already know this") { doubleTap(k) }
+        Button("Next") { advance() }
+        if isCard, let k = kanji {
+            Button(marked ? "Clear forgot" : "Forgot") { setMarked(!marked, k) }
+            Button(easy ? "Clear easy" : "Easy") { doubleTap(nil) }
         }
-        if item.kind != .context {
-            Button(saveActionName) { toggleSave(k) }
+        if item.kind == .teach && item.graded {
+            Button("I already know this") { doubleTap(nil) }
         }
-        Button("Play stroke order and sound") { playStrokes(k, deliberate: true) }
+        if canSave {
+            Button(saved ? "Remove from saved" : "Save") { toggleSave() }
+        }
+        if let k = kanji, !k.strokePaths.isEmpty {
+            Button("Play stroke order and sound") { playStrokes(k, deliberate: true) }
+        }
+        if chipShown {
+            Button(passage != nil ? "Read the whole text" : "Open this kanji") { openChip() }
+        }
         Button("Previous") { goBack() }
-        Button("Close") { onClose(true) }
+        if area.style == .cover {
+            Button("Close") { onClose(true) }
+        }
     }
 
     // MARK: Typed readings
@@ -11241,7 +12569,7 @@ struct RecapView: View {
     private var title: String {
         switch model.mode {
         case .lesson: return "Learned"
-        case .review: return "Reviewed"
+        case .review, .feed: return "Reviewed"
         case .practice: return "Practiced"
         }
     }
@@ -11252,8 +12580,8 @@ struct RecapView: View {
         }
         switch model.mode {
         case .lesson: return "They'll come back in a few hours, while still fresh."
-        case .review: return "Each one returns just before you'd forget it."
-        case .practice: return "Practice doesn't change your schedule."
+        case .review, .feed: return "Each one returns just before you'd forget it."
+        case .practice: return "Nothing here changes your schedule."
         }
     }
 

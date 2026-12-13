@@ -252,7 +252,7 @@ jobs:
           # The first launch after an install is slow while the system
           # prepares the app, so launch it once and wait before the first
           # picture (otherwise it shows the blank launch screen).
-          SIMCTL_CHILD_SUMI_SCENE=today xcrun simctl launch "$UDID" com.cosrx.sumi || true
+          SIMCTL_CHILD_SUMI_SCENE=feed xcrun simctl launch "$UDID" com.cosrx.sumi || true
           sleep 15
           xcrun simctl terminate "$UDID" com.cosrx.sumi 2>/dev/null || true
 
@@ -267,54 +267,63 @@ jobs:
           }
 
           shoot 01-onboarding      onboarding     9  light 9
-          shoot 02-today-dawn      today          7  light
-          shoot 03-today-day       today          13 light
-          shoot 04-today-dusk      today          18 light
-          shoot 05-today-night     today          22 light
-          shoot 06-today-learn     learn          13 light
-          shoot 07-today-rest      rest           18 light
-          shoot 08-kanji           kanji          13 light
-          shoot 09-kanji-compact   kanji-compact  13 light
-          shoot 10-page            page           13 light 8
-          shoot 11-page-peek       page-peek      13 light 3
-          shoot 12-read            read           13 light
-          shoot 13-text            text           13 light 7
-          shoot 14-text-english    text-english   13 light 7
-          shoot 15-menu            menu           13 light 7
-          shoot 16-study           study          13 light 7
-          shoot 17-answer          answer         13 light 7
-          shoot 18-lesson          lesson         13 light 9
-          shoot 19-kanji-end       kanji-end      13 light 7
-          shoot 20-page-end        page-end       13 light 8
-          shoot 31-read-end        read-end       13 light 7
-          shoot 32-text-end        text-end       13 light 7
-          shoot 33-menu-full       menu-full      13 light 7
-          shoot 34-about           about          13 light 8
-          shoot 38-recap           recap          18 light 7
-          shoot 39-recap-lesson    recap-lesson   18 light 7
-          shoot 40-menu-end        menu-full-end  13 light 8
-          shoot 21-today-dark      today          22 dark
-          shoot 22-rest-dark       rest           22 dark
-          shoot 23-kanji-dark      kanji          22 dark
-          shoot 24-page-dark       page           22 dark 8
-          shoot 25-read-dark       read           22 dark
-          shoot 26-text-dark       text           22 dark 7
-          shoot 27-menu-dark       menu           22 dark 7
-          shoot 28-answer-dark     answer         22 dark 7
-          shoot 35-page-end-dark   page-end       22 dark 8
-          shoot 36-menu-full-dark  menu-full      22 dark 7
-          shoot 37-study-dark      study          22 dark 7
+          shoot 02-feed            feed           13 light 7
+          shoot 03-feed-answer     feed-answer    13 light 7
+          shoot 04-feed-meet       feed-meet      13 light 9
+          shoot 05-feed-pick       feed-pick      13 light 7
+          shoot 06-feed-picked     feed-picked    13 light 8
+          shoot 07-feed-which      feed-which     13 light 7
+          shoot 08-feed-sound      feed-sound     13 light 7
+          shoot 09-feed-lookalike  feed-lookalike 13 light 7
+          shoot 10-feed-guess      feed-guess     13 light 6
+          shoot 11-feed-guessed    feed-guessed   13 light 9
+          shoot 12-feed-word       feed-word      13 light 7
+          shoot 13-feed-sentence   feed-sentence  13 light 7
+          shoot 14-feed-story      feed-story     13 light 8
+          shoot 15-feed-done       feed-done      18 light 8
+          shoot 16-feed-saved      feed-saved     13 light 7
+          shoot 17-watch           watch          13 light 9
+          shoot 18-recap           recap          18 light 7
+          shoot 19-kanji           kanji          13 light
+          shoot 20-kanji-compact   kanji-compact  13 light
+          shoot 21-page            page           13 light 8
+          shoot 22-page-peek       page-peek      13 light 3
+          shoot 23-read            read           13 light
+          shoot 24-text            text           13 light 7
+          shoot 25-text-english    text-english   13 light 7
+          shoot 26-menu            menu           13 light 7
+          shoot 27-menu-full       menu-full      13 light 7
+          shoot 28-about           about          13 light 8
+          shoot 29-menu-end        menu-full-end  13 light 8
+          shoot 30-kanji-end       kanji-end      13 light 7
+          shoot 31-page-end        page-end       13 light 8
+          shoot 32-read-end        read-end       13 light 7
+          shoot 33-text-end        text-end       13 light 7
+          shoot 34-feed-dark       feed           22 dark 7
+          shoot 35-answer-dark     feed-answer    22 dark 7
+          shoot 36-meet-dark       feed-meet      22 dark 9
+          shoot 37-picked-dark     feed-picked    22 dark 8
+          shoot 38-guessed-dark    feed-guessed   22 dark 9
+          shoot 39-story-dark      feed-story     22 dark 8
+          shoot 40-done-dark       feed-done      22 dark 8
+          shoot 41-kanji-dark      kanji          22 dark
+          shoot 42-page-dark       page           22 dark 8
+          shoot 43-read-dark       read           22 dark
+          shoot 44-text-dark       text           22 dark 7
+          shoot 45-menu-dark       menu           22 dark 7
 
           # Larger text: the layouts must hold as Dynamic Type grows.
           xcrun simctl ui "$UDID" content_size extra-extra-extra-large
-          shoot 41-today-xxxl      today          13 light
-          shoot 42-kanji-xxxl      kanji          13 light
-          shoot 43-page-xxxl       page           13 light 8
-          shoot 44-menu-xxxl       menu-full      13 light 7
+          shoot 51-answer-xxxl     feed-answer    13 light 7
+          shoot 52-meet-xxxl       feed-meet      13 light 9
+          shoot 53-picked-xxxl     feed-picked    13 light 8
+          shoot 54-story-xxxl      feed-story     13 light 8
+          shoot 55-page-xxxl       page           13 light 8
+          shoot 56-menu-xxxl       menu-full      13 light 7
           xcrun simctl ui "$UDID" content_size accessibility-large
-          shoot 45-today-ax        today          13 light
-          shoot 46-answer-ax       answer         13 light 7
-          shoot 47-read-ax         read           13 light
+          shoot 57-answer-ax       feed-answer    13 light 7
+          shoot 58-pick-ax         feed-pick      13 light 7
+          shoot 59-read-ax         read           13 light
           xcrun simctl ui "$UDID" content_size large
 
           # The same build on an iOS from before Liquid Glass, if this
@@ -327,15 +336,15 @@ jobs:
               xcrun simctl install "$LEGACY" "$APP"
               xcrun simctl status_bar "$LEGACY" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
               DEVICE="$LEGACY"
-              shoot 51-old-today       today          18 light 14
-              shoot 52-old-kanji       kanji          13 light
-              shoot 53-old-page        page           13 light 8
-              shoot 54-old-text        text           13 light 7
-              shoot 55-old-menu        menu           13 light 7
-              shoot 56-old-answer      answer         13 light 7
-              shoot 57-old-read        read           13 light
-              shoot 58-old-today-dark  today          22 dark
-              shoot 59-old-menu-dark   menu-full      22 dark 7
+              shoot 61-old-feed        feed           18 light 14
+              shoot 62-old-picked      feed-picked    13 light 8
+              shoot 63-old-meet        feed-meet      13 light 9
+              shoot 64-old-kanji       kanji          13 light
+              shoot 65-old-page        page           13 light 8
+              shoot 66-old-text        text           13 light 7
+              shoot 67-old-menu        menu           13 light 7
+              shoot 68-old-feed-dark   feed           22 dark
+              shoot 69-old-menu-dark   menu-full      22 dark 7
             ) || echo "::warning::The older simulator could not be photographed"
           fi
 
