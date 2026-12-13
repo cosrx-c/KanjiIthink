@@ -8,6 +8,128 @@ questions that only testing with real learners can answer.
 
 ---
 
+## 0i. Revision 11 — the feed: the short-video loop, pointed at kanji
+
+The brief: "TikTok but for Japanese" — the habit loop of Reels, Shorts and
+TikTok, but learning Japanese; understand the app to its core and reinvent
+it to capture the same magic. Kanji stays at the centre (every reel is
+about a kanji); words and phrases as items of their own are left for
+content packs.
+
+### What was missing
+
+Since revision 3 Sumi had borrowed the feed's *gestures* — swipe up for
+next, double-tap for a heart, hold to play — but not its *loop*. It opened
+on a dashboard with a button, every card looked the same (a kanji on white
+paper, tap to reveal), every card was a test you graded yourself, and a
+session ended with a seal and "All done" until the next review. Each of
+those is the opposite of what makes a short-video feed hard to put down.
+
+### The loop, taken apart
+
+| What makes the feed compelling | Where it comes from | What it became in Sumi |
+|---|---|---|
+| **No front door.** The first frame is content, already playing | Autoplay removes the decision to start (Eyal's *action* made as small as it can be) | Today's root is the feed (`FeedView`); there is no greeting screen and no Review button. A one-line greeting floats over the first reel of the day and steps aside |
+| **Variable reward.** You don't know what the next swipe brings | Variable-ratio schedules sustain the highest, steadiest response rates (Ferster & Skinner, 1957); "rewards of the hunt" (Eyal, 2014) | Seven kinds of reel, each with its own light: Meet, Remember, Quick pick, Guess, Say it, Story, Moments. Even the rhythm varies — work comes two *or* three at a time between lighter reels |
+| **No stopping cue.** The feed never ends | Bottomless-bowl studies: without a cue to stop, people keep going (Wansink, Painter & North, 2005) | The feed refills itself five reels ahead, forever (`FeedPlanner`). See *the one stopping cue* below for why this is safe here |
+| **It learns you, fast** | Short-video recommenders weigh implicit signals — watch time, rewatches, skips — far more than likes (Montag, Yang & Elhai, 2021, review TikTok's mechanics) | Every light kind has a taste weight (0.5–1.8): flicked past in under 0.8 s, down 6 %; lingered on 4 s or more, up 4 %; replayed, held, saved or loved, up 8 %. Which kanji a light reel is about leans toward the ones held least well. A quiet caption says why each reel is there |
+| **Snackable, complete units** | Each video resolves in seconds | Every reel is one idea that resolves in a few seconds; the second beat (English, a meaning, a guess's answer) lands 1.2–2.4 s in |
+| **Open loops** | Unfinished tasks are remembered and pull you back (Zeigarnik, 1927); "Part 2" series | Each text becomes a mini-series, one line per reel ("Part 2 of 6"); the next part turns up a few reels later, and its question after the last line |
+| **Sound and motion from the first frame** | Sound-on is the medium | Words, sentences, lines of a story and new kanji are spoken as they arrive (ambient, so the Ring/Silent switch is respected); new kanji and guesses write themselves |
+| **Rabbit holes** | Tap the creator, the sound, the hashtag | Tap the kanji chip under a reel for its page (back returns to the same reel); Watch on a kanji's page plays every reel about it; a story's chip opens the whole text |
+| **Following** | A second feed of only what you chose | Saved is a second feed at the top (For you · Saved), endless and ungraded |
+
+### Why the light reels are worth the time
+
+None of the light reels is filler; each is a known learning effect in a
+short format.
+
+- **Quick picks are retrieval practice** (Roediger & Karpicke, 2006), and
+  multiple choice with *competitive* lures — the look-alikes first —
+  produces retrieval benefits for the tested item and its related lures
+  (Little, Bjork, Bjork & Angello, 2012). Lures are chosen accordingly:
+  look-alike sets first, then kanji of the same level, never two answers
+  with the same meaning; a heard word is never paired with one that sounds
+  the same.
+- **Guesses are pretests.** Trying to answer before being told improves
+  later recall even when the guess is wrong (Kornell, Hays & Bjork, 2009;
+  Richland, Kornell & Kao, 2009). A guess shows the parts — 人 + 木 — and
+  holds the answer back for 2.4 s; the same reel previews kanji that are
+  coming up next.
+- **The second beat is a curiosity gap.** A known gap in what you know
+  pulls attention toward closing it (Loewenstein, 1994): the English under
+  a line, a word's meaning and a guess's answer arrive a beat after the
+  Japanese, so there is a moment to understand it first.
+- **Say it and Story are comprehensible input** (Krashen, 1982): real
+  sentences and dialogue, furigana only over kanji not yet learned, heard
+  and seen together.
+- **The mix is interleaving.** Kinds and kanji alternate (never the same
+  kanji twice running, never one kind three times), which helps telling
+  similar things apart (Kornell & Bjork, 2008).
+
+### The one stopping cue, and why an endless feed is safe here
+
+Revision 3 rejected an infinite feed because "spacing needs sessions to
+end". That holds for *graded* reviews — reviewing the same card again the
+same day mostly wastes time and can mislead the scheduler — so the feed
+splits in two:
+
+1. **The day's work is graded.** Due reviews (most at risk first) and new
+   kanji at the daily pace, each new one checked two reels after it is
+   met (a Quick pick with look-alike lures) and again about five reels
+   later (its reading). Reviews always come before new kanji; at most two
+   new kanji are in flight.
+2. **Everything else is ungraded.** Light reels never call
+   `Store.record`; recall reels outside the day's work are labelled
+   *Practice*. Scrolling longer can only add exposure; it cannot inflate
+   or corrupt the schedule.
+
+When the work is done the next reel says so — the hanko is pressed, the
+day's ring closes, "From here on, everything is extra." That is the one
+stopping cue: a peak placed at a natural end, offered but not enforced.
+Nothing else nags: no streaks, points, hearts, leaderboards or loss-framed
+reminders (revision 3's reasons stand), and no row of buttons down the side
+(revision 4's).
+
+A swipe back now restores only progress (answers, the day's tally, the
+log, moments); settings, saves and notes changed meanwhile — the menu is
+reachable from the feed — are left alone (`Store.restoreProgress`).
+
+### What was deliberately not borrowed
+
+Counts of likes and followers, other people, comments, sharing, ads,
+autoplaying the next reel without a swipe, notifications as triggers beyond
+the existing opt-in daily reminder (which states the exact number waiting),
+and any mechanic that punishes stopping.
+
+### How it is checked
+
+Every kind of reel has a Showcase scene (`feed`, `feed-answer`,
+`feed-meet`, `feed-pick`, `feed-picked`, `feed-which`, `feed-sound`,
+`feed-lookalike`, `feed-guess`, `feed-guessed`, `feed-word`,
+`feed-sentence`, `feed-story`, `feed-done`, `feed-saved`, `watch`), shot in
+light, dark, at larger text and on the iOS before Liquid Glass.
+
+### What only testing can settle
+
+- **H13 — reaching for it.** Over two weeks, opens per day should rise
+  against revision 10 (target: twice as many), with no drop in the share of
+  due reviews done on the day they fall due.
+- **H14 — longer without harm.** Minutes per day should rise while
+  next-day recall of the day's new kanji (first review after learning)
+  stays within two points of revision 10.
+- **H15 — the checks.** A Quick pick as a new kanji's first check, against
+  a self-graded recall card, should not lower recall at the 4-hour check by
+  more than three points; if it does, the first check goes back to recall.
+- **H16 — taste.** After three days, the light kinds' weights should differ
+  between people (some love stories, some picks); if they all converge, the
+  signals are too weak to be worth it.
+- **H17 — the seal.** Most people should keep scrolling for a while after
+  the day's seal (it is offered, not enforced), and fewer than one in five
+  should say the feed made them feel they *had* to keep going.
+
+---
+
 ## 0h. Revision 10 — motion with a reason: fifteen principles, each given a place
 
 The brief named fifteen principles to refine the app by: exaggeration,
@@ -1298,3 +1420,15 @@ motivation and habit questions (Hall; Marsh).
 - Nielsen (1994). 10 Usability Heuristics for User Interface Design. https://www.nngroup.com/articles/ten-usability-heuristics/
 - Nielsen Norman Group — Jakob's Law of Internet User Experience; Fitts's law; Hick's law. https://www.nngroup.com/videos/jakobs-law-internet-ux/ · https://www.nngroup.com/articles/fitts-law/
 - Yablonski, *Laws of UX*. https://lawsofux.com
+- Ferster & Skinner (1957). *Schedules of Reinforcement*. Appleton-Century-Crofts.
+- Eyal (2014). *Hooked: How to Build Habit-Forming Products*. Portfolio.
+- Wansink, Painter & North (2005). Bottomless bowls: why visual cues of portion size may influence intake. *Obesity Research* 13(1).
+- Montag, Yang & Elhai (2021). On the psychology of TikTok use: a first glimpse from empirical findings. *Frontiers in Public Health* 9.
+- Zeigarnik (1927). Über das Behalten von erledigten und unerledigten Handlungen. *Psychologische Forschung* 9.
+- Roediger & Karpicke (2006). Test-enhanced learning: taking memory tests improves long-term retention. *Psychological Science* 17(3).
+- Little, Bjork, Bjork & Angello (2012). Multiple-choice tests exonerated, at least of some charges: fostering test-induced learning and avoiding test-induced forgetting. *Psychological Science* 23(11).
+- Kornell, Hays & Bjork (2009). Unsuccessful retrieval attempts enhance subsequent learning. *Journal of Experimental Psychology: Learning, Memory, and Cognition* 35(4).
+- Richland, Kornell & Kao (2009). The pretesting effect: do unsuccessful retrieval attempts enhance learning? *Journal of Experimental Psychology: Applied* 15(3).
+- Loewenstein (1994). The psychology of curiosity: a review and reinterpretation. *Psychological Bulletin* 116(1).
+- Krashen (1982). *Principles and Practice in Second Language Acquisition*. Pergamon.
+- Kornell & Bjork (2008). Learning concepts and categories: is spacing the "enemy of induction"? *Psychological Science* 19(6).
